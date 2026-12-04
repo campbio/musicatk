@@ -111,6 +111,132 @@ supported_genomes <- function(strand_type = NULL) {
   NA_character_
 }
 
+# The builds in x as stored in a musica object: known builds by their UCSC
+# names, as .genome_build() gives them, also with an NCBI patch suffix
+# ("GRCh38.p14" is hg38, as patches don't move the primary assembly), other
+# names as given, NA kept
+.normalize_build <- function(x) {
+  x <- as.character(x)
+  base <- sub("\\.p[0-9]+$", "", x, ignore.case = TRUE)
+  known <- vapply(base, .genome_build, character(1), USE.NAMES = FALSE)
+  ifelse(is.na(known), x, known)
+}
+
+# The build of a BSgenome, TxDb or GRanges: a BSgenome's metadata()$genome,
+# or else the single build that GenomeInfoDb::genome() gives for its
+# sequences, normalized. NA when there is none or more than one.
+.object_build <- function(x) {
+  build <- NULL
+  if (methods::is(x, "BSgenome")) {
+    build <- S4Vectors::metadata(x)$genome
+  }
+  if (!(is.character(build) && length(build) == 1 && !is.na(build))) {
+    build <- tryCatch(
+      unique(stats::na.omit(as.character(GenomeInfoDb::genome(x)))),
+      error = function(e) character(0)
+    )
+  }
+  if (length(build) != 1 || !nzchar(build)) {
+    return(NA_character_)
+  }
+  .normalize_build(build)
+}
+
+# The build of a build argument: a known build name, or the build of a
+# BSgenome, TxDb or GRanges. NA when it has none, including for names that
+# aren't known builds, which the function's own check then rejects.
+.argument_build <- function(x) {
+  if (is.atomic(x)) {
+    return(.genome_build(x))
+  }
+  .object_build(x)
+}
+
+# The value to use for a build argument of a function that needs one
+# reference ('arg', named 'arg_name'): the argument, checked against the
+# build recorded for the samples, or the recorded build when it is NULL.
+# Stops when the samples are on several builds, when the argument is NULL
+# and no build is recorded, or when the argument's build differs from the
+# recorded one (ADR 0005).
+.resolve_build <- function(musica, arg, arg_name) {
+  stored <- .stored_builds(musica)
+  builds <- unique(stored[!is.na(stored)])
+  if (length(builds) > 1) {
+    stop(
+      "The samples are on several genome builds (",
+      paste(sort(builds), collapse = ", "), "), as genome_build(musica) ",
+      "shows. Subset the musica object to the samples of one build first.",
+      call. = FALSE
+    )
+  }
+  if (is.null(arg)) {
+    if (length(builds) == 0) {
+      stop(
+        "No genome build is recorded for the samples. Pass '", arg_name,
+        "', or record the build with genome_build(musica) <- \"hg38\" ",
+        "(for example).",
+        call. = FALSE
+      )
+    }
+    return(builds)
+  }
+  arg_build <- .argument_build(arg)
+  if (length(builds) == 1 && !is.na(arg_build) && arg_build != builds) {
+    stop(
+      "'", arg_name, "' is on genome build ", arg_build, ", but the ",
+      "samples are recorded as ", builds, ". Pass '", arg_name, "' for ",
+      builds, ", or leave it out to use the recorded build. If the ",
+      "recorded build is wrong, set it with genome_build(musica) <- \"",
+      arg_build, "\".",
+      call. = FALSE
+    )
+  }
+  arg
+}
+
+# Stop unless g, the BSgenome argument of build_standard_table() and
+# add_flank_to_variants(), is NULL or a BSgenome. 'hint' names the next
+# argument, which a call written for the old argument order may have
+# passed as g.
+.check_genome_arg <- function(g, hint) {
+  if (!is.null(g) && !methods::is(g, "BSgenome")) {
+    stop(
+      "'g' must be a BSgenome object or NULL, to use the recorded genome ",
+      "build. ", hint,
+      call. = FALSE
+    )
+  }
+  invisible(TRUE)
+}
+
+# The BSgenome to use for g (see .resolve_build()). When g is NULL, this is
+# select_genome() of the recorded build, and some of the variants'
+# chromosome names must be in it. None are when the musica object was
+# created with a BSgenome in another naming style, such as NCBI's "1" for
+# UCSC's "chr1".
+.resolve_genome <- function(musica, g) {
+  if (!is.null(g)) {
+    return(.resolve_build(musica, g, "g"))
+  }
+  build <- .resolve_build(musica, g, "g")
+  g <- select_genome(build)
+  chr <- unique(as.character(variants(musica)$chr))
+  if (length(chr) > 0 && !any(chr %in% GenomeInfoDb::seqnames(g))) {
+    examples <- function(x) {
+      paste0("\"", utils::head(x, 2), "\"", collapse = ", ")
+    }
+    stop(
+      "None of the variants' chromosome names (for example ",
+      examples(chr), ") are in select_genome(\"", build, "\") (for ",
+      "example ", examples(GenomeInfoDb::seqnames(g)), "): their naming ",
+      "style differs. Pass the BSgenome the musica object was created with ",
+      "as 'g'.",
+      call. = FALSE
+    )
+  }
+  g
+}
+
 #' Extract variants from mutliple objects
 #'
 #' Chooses the correct function to extract variants from input based on
@@ -1153,7 +1279,11 @@ create_musica_from_variants <- function(x, genome,
   annot <- data.frame(Samples = factor(s, levels = s))
   dt$sample <- factor(dt$sample, levels = s)
 
-  musica <- new("musica", variants = dt, sample_annotations = annot)
+  # The build of every sample, from the genome (ADR 0005)
+  builds <- stats::setNames(rep(.object_build(genome), length(s)), s)
+  musica <- new("musica",
+    variants = dt, sample_annotations = annot, genome_build = builds
+  )
 
   return(musica)
 }

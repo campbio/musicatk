@@ -4,7 +4,7 @@
 \alias{annotate_transcript_strand}
 \title{Add transcript strand annotation to SBS variants (defined in genes only)}
 \usage{
-annotate_transcript_strand(musica, genome_build, build_table = TRUE)
+annotate_transcript_strand(musica, genome_build = NULL, build_table = TRUE)
 }
 \arguments{
 \item{musica}{A \code{\linkS4class{musica}} object.}
@@ -12,7 +12,9 @@ annotate_transcript_strand(musica, genome_build, build_table = TRUE)
 \item{genome_build}{Which genome build to use: \code{"hg19"} (also
 \code{"19"} or \code{"GRCh37"}), \code{"hg38"} (also \code{"38"} or
 \code{"GRCh38"}), in any case, or a custom TxDb object. See
-\code{\link{supported_genomes}}.}
+\code{\link{supported_genomes}}. \code{NULL} (the default) uses the
+build recorded for the samples (see \code{\link{genome_build}}). A
+build, or a TxDb on a build, other than the recorded one gives an error.}
 
 \item{build_table}{Automatically build a table from this annotation}
 }
@@ -42,4 +44,7 @@ mapping, an error is given.
 \examples{
 data(musica)
 annotate_transcript_strand(musica, "hg38")
+
+# The build recorded for the samples
+annotate_transcript_strand(musica)
 }

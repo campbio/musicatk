@@ -451,7 +451,10 @@ rc <- function(dna) {
 #' @param musica A \code{\linkS4class{musica}} object.
 #' @param g A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 #' which genome reference the variants and their coordinates were derived
-#' from.
+#' from. \code{NULL} (the default) uses \code{\link{select_genome}} of the
+#' build recorded for the samples (see \code{\link{genome_build}}). A
+#' BSgenome on another build than the recorded one gives an error. Not used
+#' for DBS78 tables.
 #' @param modality Modality of table to build. One of \code{"SBS96"},
 #' \code{"SBS192"}, \code{"DBS"}, or \code{"Indel"}.
 #' @param strand_type Strand type to use in SBS192 schema. One of
@@ -486,10 +489,18 @@ rc <- function(dna) {
 #'
 #' data(indel_musica)
 #' build_standard_table(indel_musica, g, modality = "INDEL")
+#'
+#' # The genome of the build recorded for the samples
+#' data(musica)
+#' build_standard_table(musica, modality = "SBS96", overwrite = TRUE)
 #' @export
-build_standard_table <- function(musica, g, modality, strand_type = NULL,
-                                 overwrite = FALSE, verbose = FALSE,
-                                 table_name = NULL) {
+build_standard_table <- function(musica, g = NULL, modality,
+                                 strand_type = NULL, overwrite = FALSE,
+                                 verbose = FALSE, table_name = NULL) {
+  .check_genome_arg(g, paste(
+    "modality is the third argument: name it, for example",
+    "modality = \"SBS96\"."
+  ))
   if (!is.null(table_name)) {
     warning("table_name argument deprecated. Use modality instead.")
     modality <- table_name
@@ -497,6 +508,7 @@ build_standard_table <- function(musica, g, modality, strand_type = NULL,
 
   if (modality %in% c("SNV96", "SNV", "96", "SBS", "SBS96")) {
     message("Building count table 'SBS96' from SBS with the SBS96 schema")
+    g <- .resolve_genome(musica, g)
     .table_exists_warning(musica, "SBS96", overwrite)
     tab <- create_sbs96_table(musica, g, overwrite)
   } else if (modality %in% c("SBS192", "192")) {
@@ -506,6 +518,7 @@ build_standard_table <- function(musica, g, modality, strand_type = NULL,
       "Building count table '", name, "' from SBS and ", strand_type,
       " with the SBS192 schema"
     )
+    g <- .resolve_genome(musica, g)
     .table_exists_warning(musica, name, overwrite)
     tab <- create_sbs192_table(musica, g, strand_type, overwrite)
   } else if (modality %in% c("DBS78", "DBS", "doublet")) {
@@ -517,6 +530,7 @@ build_standard_table <- function(musica, g, modality, strand_type = NULL,
     "Indel"
   )) {
     message("Building count table 'IND83' from INDELs with the IND83 schema")
+    g <- .resolve_genome(musica, g)
     .table_exists_warning(musica, "IND83", overwrite)
     tab <- create_ind83_table(musica, g, overwrite, verbose)
   } else {

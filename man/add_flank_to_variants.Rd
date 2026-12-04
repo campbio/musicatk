@@ -6,7 +6,7 @@
 \usage{
 add_flank_to_variants(
   musica,
-  g,
+  g = NULL,
   flank_start,
   flank_end,
   build_table = TRUE,
@@ -18,7 +18,9 @@ add_flank_to_variants(
 
 \item{g}{A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 which genome reference the variants and their coordinates were derived
-from.}
+from. \code{NULL} (the default) uses \code{\link{select_genome}} of the
+build recorded for the samples (see \code{\link{genome_build}}). A
+BSgenome on another build than the recorded one gives an error.}
 
 \item{flank_start}{Start of flank area to add, can be positive or negative}
 
@@ -40,4 +42,10 @@ data(musica_sbs96_tiny)
 g <- select_genome("hg38")
 add_flank_to_variants(musica_sbs96_tiny, g, 1, 2)
 add_flank_to_variants(musica_sbs96_tiny, g, -2, -1)
+
+# The genome of the build recorded for the samples
+add_flank_to_variants(musica_sbs96_tiny,
+  flank_start = 1, flank_end = 2,
+  overwrite = TRUE
+)
 }

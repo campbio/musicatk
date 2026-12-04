@@ -13,6 +13,9 @@
 #' @slot count_tables Summary table with per-sample unnormalized motif counts
 #' @slot sample_annotations Sample-level annotations (e.g. age, sex, primary)
 #' @slot result_list Results from various algorithms, modalities, and models
+#' @slot genome_build The genome build of each sample's variants, named by
+#' sample and in the order of \code{\link{sample_names}}, or empty when no
+#' build is recorded. Use \code{\link{genome_build}} to get or set it.
 #' @export
 #' @exportClass musica
 setClass("musica",
@@ -20,20 +23,22 @@ setClass("musica",
     variants = "data.table",
     count_tables = "list",
     sample_annotations = "data.frame",
-    result_list = "SimpleList"
+    result_list = "SimpleList",
+    genome_build = "character"
   ),
   prototype = list(
     variants = data.table::data.table(),
     count_tables = list(),
     sample_annotations = data.frame(),
-    result_list = S4Vectors::SimpleList()
+    result_list = S4Vectors::SimpleList(),
+    genome_build = character(0)
   )
 )
 
 # Validity: sample_names() is the source of truth for sample order. Every
 # count table has exactly these columns in this order, every stored model's
-# exposures have an ordered subset of them, and every variant sample is one
-# of them.
+# exposures have an ordered subset of them, every variant sample is one of
+# them, and the genome builds, when recorded, are named by them in order.
 .valid_musica <- function(object) {
   errors <- character()
   samples <- sample_names(object)
@@ -52,6 +57,14 @@ setClass("musica",
     errors <- c(errors, paste0(
       "These variant samples are missing from the sample names: ",
       paste(utils::head(missing, 5), collapse = ", ")
+    ))
+  }
+
+  builds <- object@genome_build
+  if (length(builds) > 0 && !identical(names(builds), samples)) {
+    errors <- c(errors, paste0(
+      "'genome_build' must be empty or have one build per sample, named ",
+      "by the sample names in the same order."
     ))
   }
 
@@ -158,11 +171,17 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
   return(.subset_musica_samples(musica, annotation_samples))
 }
 
-# Keep only 'samples' in the variants, sample annotations, count tables and
-# the exposures and UMAPs of every stored model, in sample_names() order
+# Keep only 'samples' in the variants, sample annotations, count tables,
+# genome builds and the exposures and UMAPs of every stored model, in
+# sample_names() order
 .subset_musica_samples <- function(musica, samples) {
+  musica <- .update_musica(musica)
   all_samples <- sample_names(musica)
   keep <- all_samples[all_samples %in% samples]
+
+  if (length(musica@genome_build) > 0) {
+    musica@genome_build <- musica@genome_build[keep]
+  }
 
   musica@count_tables <- .subset_count_tables(musica, keep)
 
@@ -384,8 +403,7 @@ setReplaceMethod(
   signature = c("musica", "data.table"),
   definition = function(musica, value) {
     musica@variants <- value
-    methods::validObject(musica)
-    return(musica)
+    return(.validate_musica(musica))
   }
 )
 
@@ -452,8 +470,7 @@ setReplaceMethod(
       }
     }
     musica@count_tables <- value
-    methods::validObject(musica)
-    return(musica)
+    return(.validate_musica(musica))
   }
 )
 
@@ -542,8 +559,7 @@ setReplaceMethod(
       )
     }
     object@sample_annotations[[name]] <- value
-    methods::validObject(object)
-    return(object)
+    return(.validate_musica(object))
   }
 )
 
@@ -730,6 +746,172 @@ setMethod(
   }
 )
 
+#' @title Get or set the genome build of each sample
+#' @description A \code{\linkS4class{musica}} object records the genome
+#' build its variants are on, for each sample.
+#' \code{\link{create_musica_from_variants}} records the build of its
+#' \code{genome}. \code{\link{build_standard_table}},
+#' \code{\link{add_flank_to_variants}},
+#' \code{\link{annotate_transcript_strand}} and
+#' \code{\link{annotate_replication_strand}} use the recorded build when
+#' no build is given, and stop when the given one differs from it.
+#' \code{\link{create_musica_from_counts}} records no build.
+#' @details Known builds are stored by their UCSC names, so \code{"GRCh38"},
+#' \code{"38"} and \code{"HG38"} are stored as \code{"hg38"}; see
+#' \code{\link{select_genome}} for the names it accepts. Other names, such
+#' as \code{"hs1"}, are stored as given.
+#'
+#' Objects saved with versions of musicatk before 2.7.34 don't hold a
+#' build. \code{genome_build()} gives \code{NA} for their samples, and they
+#' are updated, with no build recorded, the first time a musicatk function
+#' changes or subsets them. \code{updateObject()} updates them explicitly,
+#' as well as the ground truth of a \code{\linkS4class{full_benchmark}}.
+#' Update such an object before saving it unchanged with
+#' \code{saveRDS()}, as Bioconductor's \code{saveRDS()} stops on it.
+#' @param object A \code{\linkS4class{musica}} object, or for
+#' \code{updateObject()}, a \code{\linkS4class{musica}} or
+#' \code{\linkS4class{full_benchmark}} object.
+#' @rdname genome_build
+#' @return \code{genome_build()} gives a character vector with the build of
+#' each sample, named by sample, with \code{NA} where no build is recorded.
+#' \code{updateObject()} gives the updated object.
+#' @seealso \code{\link{supported_genomes}} for the builds that musicatk
+#' can use by name.
+#' @export
+#' @examples
+#' data(musica)
+#' genome_build(musica)
+#'
+#' # The build of every sample
+#' genome_build(musica) <- "GRCh38"
+#'
+#' # The build of each sample, matched by name
+#' builds <- rep("hg38", length(sample_names(musica)))
+#' names(builds) <- sample_names(musica)
+#' genome_build(musica) <- builds
+setGeneric(
+  name = "genome_build",
+  def = function(object) {
+    standardGeneric("genome_build")
+  }
+)
+
+#' @rdname genome_build
+setMethod(
+  f = "genome_build",
+  signature = "musica",
+  definition = function(object) {
+    return(.stored_builds(object))
+  }
+)
+
+#' @rdname genome_build
+#' @param musica A \code{\linkS4class{musica}} object.
+#' @param value One build for every sample, or one per sample. Builds named
+#' by sample are matched to the samples by name; unnamed ones are taken in
+#' the order of \code{\link{sample_names}}. \code{NA} records no build.
+#' @export
+setGeneric(
+  name = "genome_build<-",
+  def = function(musica, value) {
+    standardGeneric("genome_build<-")
+  }
+)
+
+#' @rdname genome_build
+setReplaceMethod(
+  f = "genome_build",
+  signature = c("musica", "ANY"),
+  definition = function(musica, value) {
+    samples <- sample_names(musica)
+    if (!is.atomic(value) || is.null(value) ||
+          !length(value) %in% c(1, length(samples))) {
+      stop(
+        "'value' must have one build for every sample, or one per sample (",
+        length(samples), ")."
+      )
+    }
+    if (!is.null(names(value))) {
+      # One named build is taken as the build of that sample alone, which
+      # would leave the others out, so names must cover every sample
+      if (length(value) != length(samples) ||
+            anyDuplicated(names(value)) > 0 ||
+            !setequal(names(value), samples)) {
+        stop(
+          "The names of 'value' must be the sample names, as given by ",
+          "sample_names(musica)."
+        )
+      }
+      value <- value[samples]
+    }
+    builds <- rep(.normalize_build(value), length.out = length(samples))
+    musica <- .update_musica(musica)
+    musica@genome_build <- stats::setNames(builds, samples)
+    return(.validate_musica(musica))
+  }
+)
+
+#' @rdname genome_build
+#' @param ... Passed to \code{updateObject()} for the object's parts.
+#' @param verbose Whether to say what is updated.
+#' @importFrom S4Vectors updateObject
+#' @export
+setMethod(
+  f = "updateObject",
+  signature = "musica",
+  definition = function(object, ..., verbose = FALSE) {
+    if (isTRUE(verbose)) {
+      message("updateObject(object = \"musica\")")
+    }
+    return(.validate_musica(object))
+  }
+)
+
+# The default show(), which would stop on an object saved without the
+# genome_build slot, as it shows every slot
+#' @rdname musica-class
+#' @param object A \code{musica} object.
+#' @export
+setMethod(
+  f = "show",
+  signature = "musica",
+  definition = function(object) {
+    methods::showDefault(.update_musica(object))
+  }
+)
+
+# The build of each sample, named by sample, NA where none is recorded,
+# also for objects saved without the genome_build slot
+.stored_builds <- function(musica) {
+  samples <- sample_names(musica)
+  builds <- character(0)
+  if (methods::.hasSlot(musica, "genome_build")) {
+    builds <- musica@genome_build
+  }
+  if (length(builds) == 0) {
+    builds <- rep(NA_character_, length(samples))
+  }
+  return(stats::setNames(unname(builds), samples))
+}
+
+# Add the genome_build slot, recording no build, to an object saved by a
+# version of musicatk without it (ADR 0005). Other objects are unchanged.
+.update_musica <- function(musica) {
+  if (!methods::.hasSlot(musica, "genome_build")) {
+    methods::slot(musica, "genome_build", check = FALSE) <- character(0)
+  }
+  return(musica)
+}
+
+# Update musica as above, check that it is valid and return it. Used by the
+# replacement methods in place of validObject(), so an old object is
+# updated the first time it is changed.
+.validate_musica <- function(musica) {
+  musica <- .update_musica(musica)
+  methods::validObject(musica)
+  return(musica)
+}
+
 #' @title Retrieve result_list from a musica object
 #' @description The \code{result_list} contains results from various runs
 #' @param object A \code{\linkS4class{musica}} object generated by
@@ -776,8 +958,7 @@ setReplaceMethod(
   signature = c("musica", "SimpleList"),
   definition = function(musica, value) {
     musica@result_list <- value
-    methods::validObject(musica)
-    return(musica)
+    return(.validate_musica(musica))
   }
 )
 

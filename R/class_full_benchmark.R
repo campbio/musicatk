@@ -218,3 +218,19 @@ setReplaceMethod(
     return(x)
   }
 )
+
+#' @rdname genome_build
+#' @export
+setMethod(
+  f = "updateObject",
+  signature = "full_benchmark",
+  definition = function(object, ..., verbose = FALSE) {
+    if (isTRUE(verbose)) {
+      message("updateObject(object = \"full_benchmark\")")
+    }
+    object@ground_truth <- updateObject(object@ground_truth, ...,
+      verbose = verbose
+    )
+    return(object)
+  }
+)

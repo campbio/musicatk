@@ -7,6 +7,7 @@ export("description<-")
 export("exposures<-")
 export("final_comparison<-")
 export("final_pred<-")
+export("genome_build<-")
 export("ground_truth<-")
 export("hyperparameter<-")
 export("indv_benchmarks<-")
@@ -80,6 +81,7 @@ export(extract_variants_from_vcf_file)
 export(final_comparison)
 export(final_pred)
 export(generate_result_grid)
+export(genome_build)
 export(get_count_table)
 export(get_modality)
 export(get_model)
@@ -137,6 +139,8 @@ exportClasses(musica)
 exportClasses(result_collection)
 exportClasses(result_model)
 exportClasses(single_benchmark)
+exportMethods(show)
+exportMethods(updateObject)
 import(dplyr)
 import(ggplot2)
 import(tidyr)
@@ -158,7 +162,8 @@ importFrom(S4Vectors,
   SimpleList,
   decode,
   queryHits,
-  subjectHits
+  subjectHits,
+  updateObject
 )
 importFrom(TxDb.Hsapiens.UCSC.hg19.knownGene,TxDb.Hsapiens.UCSC.hg19.knownGene)
 importFrom(TxDb.Hsapiens.UCSC.hg38.knownGene,TxDb.Hsapiens.UCSC.hg38.knownGene)
