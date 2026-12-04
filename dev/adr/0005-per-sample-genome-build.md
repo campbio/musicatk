@@ -1,7 +1,7 @@
 # 0005. Record the genome build of each sample in the musica object
 
-- **Status:** Proposed
-- **Date:** 2026-11-29
+- **Status:** Accepted
+- **Date:** 2026-12-04
 - **Deciders:** Joshua D. Campbell (maintainer)
 
 ## Context
@@ -26,8 +26,8 @@ when combining is added.
 Constraints:
 
 - A new slot is an object-model change. Objects saved before it, including
-  users' `.rds` files, Shiny uploads and the 8 bundled `musica` data sets,
-  lack the slot. R's `validObject()` fails on them with "slots in class
+  users' `.rds` files, Shiny uploads, the 8 bundled `musica` data sets and
+  the ground truth of `full_benchmark_example`, lack the slot. R's `validObject()` fails on them with "slots in class
   definition but not in object", and the `musica` replacement methods call
   `validObject()`.
 - No new dependency: `updateObject()` is re-exported by S4Vectors, which is
@@ -51,10 +51,12 @@ entry per sample, named by sample.
   every sample. `create_musica_from_counts()` records none.
 - Functions that need one reference default to the build the samples
   share, and stop when an explicit build argument differs from it or when
-  the samples are on several builds.
-- An `updateObject()` method adds the slot to objects saved by older
-  versions, and the replacement methods stop with a message naming it
-  when given such an object.
+  the samples are on several builds. They never write the build: only
+  `create_musica_from_variants()` and `genome_build<-` do.
+- Objects saved by older versions are upgraded when they are used: the
+  replacement methods and sample subsetting add the missing slot as
+  "not recorded" before they change the object. `updateObject()` methods
+  for `musica` and `full_benchmark` do the same explicitly.
 
 ## Consequences
 
@@ -62,9 +64,12 @@ entry per sample, named by sample.
   returning wrong results. Calls with the right build give the same results
   as before.
 - Build arguments become optional for objects with a recorded build.
-- Objects saved with earlier versions need `updateObject()` before they can
-  be modified. They can still be read without it. The bundled data sets are
-  updated by `data-raw/genome_build.R`.
+- Objects saved with earlier versions keep working: they get the slot, with
+  no build recorded, the first time a musicatk function changes or subsets
+  them. Their build stays unknown until it is set with `genome_build<-`, so
+  build arguments are still needed for them and aren't checked. The
+  bundled data sets, including the ground truth of
+  `full_benchmark_example`, are updated by `data-raw/genome_build.R`.
 - Every function that subsets, reorders or renames samples has to keep
   `genome_build` aligned, as it already does for count tables and
   exposures.
@@ -84,6 +89,11 @@ entry per sample, named by sample.
   ordinary annotation.
 - **An attribute or metadata on the variants `data.table`.** data.table
   operations drop attributes, and count-only objects have no variants.
+- **Requiring `updateObject()` for old objects.** The replacement methods
+  would stop on an object without the slot until the user updated it. Every
+  annotate, build or discovery call on a saved object would fail, only to
+  add a slot that can hold nothing but "not recorded", so upgrading on use
+  was chosen instead.
 - **Extending `GenomeInfoDb::genome()`** as the accessor. That generic returns
   a build per chromosome; a build per sample under the same name would be
   confusing.
