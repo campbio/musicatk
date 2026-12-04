@@ -97,7 +97,7 @@ test_that("create_musica_from_variants records the build of each sample", {
 })
 
 test_that("create_musica_from_counts records no build", {
-  counts <- extract_count_tables(musica_sbs96_tiny)$SBS96@count_table
+  counts <- get_count_table(extract_count_tables(musica_sbs96_tiny)$SBS96)
   m <- create_musica_from_counts(counts, "SBS96")
   expect_identical(
     genome_build(m),
@@ -124,6 +124,20 @@ test_that("genome_build<- normalizes, recycles and matches by name", {
     genome_build(m),
     stats::setNames(rep(NA_character_, 2), samples)
   )
+  # An empty name is no build
+  genome_build(m) <- ""
+  expect_identical(
+    genome_build(m),
+    stats::setNames(rep(NA_character_, 2), samples)
+  )
+})
+
+test_that("genome_build<- works on an object with no samples", {
+  m <- subset_musica_by_counts(musica_sbs96_tiny, "SBS96", Inf)
+  expect_length(sample_names(m), 0)
+  genome_build(m) <- "hg38"
+  expect_identical(genome_build(m), stats::setNames(character(0),
+                                                    character(0)))
 })
 
 test_that("genome_build<- stops on a wrong length or wrong names", {
@@ -229,6 +243,16 @@ test_that("a build argument that differs from the recorded build stops", {
     regexp = "genome_build(musica) <- \"hg19\"", fixed = TRUE
   )
   expect_identical(variants(m), variants(musica_sbs96_tiny))
+})
+
+test_that("builds that aren't known builds aren't compared", {
+  # "mm39" and "GRCm39" are the same build under different names
+  m <- with_builds(musica_sbs96_tiny, "mm39")
+  range <- rep_range_hg38
+  GenomeInfoDb::genome(range) <- "GRCm39"
+  expect_no_error(annotate_replication_strand(m, range, build_table = FALSE))
+  m <- with_builds(musica_sbs96_tiny, "hg38")
+  expect_no_error(annotate_replication_strand(m, range, build_table = FALSE))
 })
 
 test_that("a build name that isn't a known build isn't a mismatch", {

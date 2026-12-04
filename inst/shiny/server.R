@@ -638,6 +638,8 @@ server <- function(input, output, session) {
     data(musica_annot)
     vals$musica <- musica_annot
     vals$var <- vals$musica@variants
+    # The example object records hg38, which later tabs default to
+    vals$genome <- shared_genome(vals$musica)
     shinybusy::hide_spinner()
     showNotification(
       "Example musica object imported. Proceed to discovery/prediction."
@@ -1180,12 +1182,13 @@ server <- function(input, output, session) {
 
   # The builds select_genome() loads, starting at the build recorded in the
   # musica object. For objects with no build recorded, or one it can't
-  # load, the list starts at hg38. It is rendered again after each create
-  # or upload, even when vals$genome is unchanged, so a genome chosen for
-  # an earlier object doesn't carry over.
+  # load, the list starts at hg38. It is rendered again after each create,
+  # upload or example import, even when vals$genome is unchanged, so a
+  # genome chosen for an earlier object doesn't carry over.
   output$table_genome_ui <- renderUI({
     input$get_musica_object
     input$upload_musica
+    input$example
     selected <- if (isTRUE(vals$genome %in% supported_genomes())) {
       vals$genome
     } else {

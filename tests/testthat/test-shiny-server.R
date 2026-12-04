@@ -707,6 +707,24 @@ test_that("Build Tables selects the build of an uploaded object (#225)", {
   })
 })
 
+test_that("importing the example data sets its build (#225)", {
+  record_notifications()
+  hg19 <- musica_sbs96_tiny
+  genome_build(hg19) <- "hg19"
+  path <- withr::local_tempfile(fileext = ".rds")
+  saveRDS(hg19, path)
+  env <- shiny_server_env()
+  shiny::testServer(env$server, {
+    session$setInputs(musica_file = list(name = "object.rds",
+                                         datapath = path))
+    session$setInputs(upload_musica = 1)
+    expect_identical(selected_option(output$table_genome_ui), "hg19")
+    session$setInputs(example = 1)
+    expect_identical(vals$genome, "hg38")
+    expect_identical(selected_option(output$table_genome_ui), "hg38")
+  })
+})
+
 test_that("an uploaded .rda object without a build is updated (#225)", {
   old <- musica_sbs96_tiny
   attr(old, "genome_build") <- NULL

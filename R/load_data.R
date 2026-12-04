@@ -114,12 +114,14 @@ supported_genomes <- function(strand_type = NULL) {
 # The builds in x as stored in a musica object: known builds by their UCSC
 # names, as .genome_build() gives them, also with an NCBI patch suffix
 # ("GRCh38.p14" is hg38, as patches don't move the primary assembly), other
-# names as given, NA kept
+# names as given. NA and "" are NA.
 .normalize_build <- function(x) {
   x <- as.character(x)
+  x[!is.na(x) & !nzchar(x)] <- NA_character_
   base <- sub("\\.p[0-9]+$", "", x, ignore.case = TRUE)
   known <- vapply(base, .genome_build, character(1), USE.NAMES = FALSE)
-  ifelse(is.na(known), x, known)
+  known[is.na(known)] <- x[is.na(known)]
+  known
 }
 
 # The build of a BSgenome, TxDb or GRanges: a BSgenome's metadata()$genome,
@@ -157,7 +159,9 @@ supported_genomes <- function(strand_type = NULL) {
 # build recorded for the samples, or the recorded build when it is NULL.
 # Stops when the samples are on several builds, when the argument is NULL
 # and no build is recorded, or when the argument's build differs from the
-# recorded one (ADR 0005).
+# recorded one (ADR 0005). Builds are compared only when both are builds
+# .genome_build() knows: other names, such as "mm39" and "GRCm39", can't be
+# told apart from different builds.
 .resolve_build <- function(musica, arg, arg_name) {
   stored <- .stored_builds(musica)
   builds <- unique(stored[!is.na(stored)])
@@ -181,7 +185,9 @@ supported_genomes <- function(strand_type = NULL) {
     return(builds)
   }
   arg_build <- .argument_build(arg)
-  if (length(builds) == 1 && !is.na(arg_build) && arg_build != builds) {
+  comparable <- length(builds) == 1 && !is.na(.genome_build(builds)) &&
+    !is.na(.genome_build(arg_build))
+  if (comparable && arg_build != builds) {
     stop(
       "'", arg_name, "' is on genome build ", arg_build, ", but the ",
       "samples are recorded as ", builds, ". Pass '", arg_name, "' for ",

@@ -72,7 +72,11 @@ because `annotate_transcript_strand()` has an argument of that name.
   rejects them); a BSgenome through `metadata()$genome`; a TxDb or GRanges
   through a single non-`NA` `GenomeInfoDb::genome()`, normalized.
   Otherwise it has none.
-- Builds are compared after normalization.
+- Builds are compared after normalization, and only when both are builds
+  `.genome_build()` knows (hg19, hg38, mm9, mm10). Other names, such as
+  `"mm39"` and `"GRCm39"`, can be the same build under different names, so
+  an argument is used without a check against them ("different" below
+  means two different known builds).
 
 | Argument | Object | Result |
 |---|---|---|

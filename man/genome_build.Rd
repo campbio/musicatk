@@ -56,7 +56,9 @@ no build is given, and stop when the given one differs from it.
 Known builds are stored by their UCSC names, so \code{"GRCh38"},
 \code{"38"} and \code{"HG38"} are stored as \code{"hg38"}; see
 \code{\link{select_genome}} for the names it accepts. Other names, such
-as \code{"hs1"}, are stored as given.
+as \code{"hs1"}, are stored as given. A given build is compared with
+the recorded one only when both are hg19, hg38, mm9 or mm10, as other
+builds can go by several names.
 
 Objects saved with versions of musicatk before 2.7.34 don't hold a
 build. \code{genome_build()} gives \code{NA} for their samples, and they
