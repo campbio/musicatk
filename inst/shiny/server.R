@@ -404,8 +404,9 @@ server <- function(input, output, session) {
         showNotification(conditionMessage(w), type = "warning")
         invokeRestart("muffleWarning")
       })
-      # Set only once the object is created, as later tabs read it
-      vals$genome <- input$GenomeSelect
+      # Set only once the object is created, as later tabs read it. The
+      # object records the build of the genome it was created with.
+      vals$genome <- shared_genome(vals$musica)
       shinyjs::show(id = "download_musica")
       showNotification("Musica Object successfully created! ")
     }, error = function(cond) {
@@ -496,16 +497,19 @@ server <- function(input, output, session) {
       if (all(tools::file_ext(tolower(input$musica_file$name)) ==
                 "rda")) {
         vals$musica_upload <- load(input$musica_file$datapath)
-        vals$musica_upload <- get(vals$musica_upload)
+        vals$musica_upload <- updateObject(get(vals$musica_upload))
         vals$musica <- vals$musica_upload
       } else if (all(tools::file_ext(tolower(input$musica_file$name)) ==
                        "rds")) {
-        vals$musica_upload <- readRDS(input$musica_file$datapath)
+        vals$musica_upload <- updateObject(
+          readRDS(input$musica_file$datapath)
+        )
         vals$musica <- vals$musica_upload
       }
-      # An uploaded object doesn't record its build, so the genome of an
-      # object created earlier no longer applies
-      vals$genome <- NULL
+      # The genome of an object created earlier no longer applies. Objects
+      # saved before musicatk 2.7.34 don't record their build, and updating
+      # them doesn't either, so their genome is NULL.
+      vals$genome <- shared_genome(vals$musica)
 
       # check if any result objects present
       if (length(result_list(vals$musica)) > 0) {
@@ -1144,34 +1148,57 @@ server <- function(input, output, session) {
     )
   }
 
-  # For a "Select Count Table" choice and a reference genome: a message
-  # saying which genomes the table needs, or NULL when the genome fits. The
-  # hint under the genome list and the Create Table alert both use it.
-  table_genome_problem <- function(choice, genome) {
-    builds <- supported_genomes(table_choice(choice)$strand_type)
-    if (isTRUE(genome %in% builds)) {
-      return(NULL)
-    }
-    paste0(choice, " needs one of these reference genomes: ",
-           paste(builds, collapse = ", "), ".")
+  # The build that all samples of a musica object are recorded on, or NULL
+  # when none is recorded or they are on several (see genome_build())
+  shared_genome <- function(musica) {
+    builds <- unique(as.character(genome_build(musica)))
+    builds <- builds[!is.na(builds)]
+    if (length(builds) == 1) builds else NULL
   }
 
-  # The builds select_genome() loads, starting at the genome the musica
-  # object was created with. Uploaded objects don't record their build, so
-  # the list stays selectable and starts at hg38 for them. It is rendered
-  # again after each create or upload, even when vals$genome is unchanged,
-  # so a genome chosen for an earlier object doesn't carry over.
+  # For a "Select Count Table" choice and a reference genome: a message
+  # saying which genomes the table needs, or that the samples are recorded
+  # on another build ('recorded', NULL when unknown), or NULL when the
+  # genome fits. The hint under the genome list and the Create Table alert
+  # both use it.
+  table_genome_problem <- function(choice, genome, recorded = NULL) {
+    builds <- supported_genomes(table_choice(choice)$strand_type)
+    if (!isTRUE(genome %in% builds)) {
+      return(paste0(choice, " needs one of these reference genomes: ",
+                    paste(builds, collapse = ", "), "."))
+    }
+    if (!is.null(recorded) && !identical(genome, recorded)) {
+      if (!recorded %in% supported_genomes()) {
+        return(paste0("The samples of this musica object are on ", recorded,
+                      ", which the app can't build tables for."))
+      }
+      return(paste0("The samples of this musica object are on ", recorded,
+                    ". Choose ", recorded, " as the reference genome."))
+    }
+    NULL
+  }
+
+  # The builds select_genome() loads, starting at the build recorded in the
+  # musica object. For objects with no build recorded, or one it can't
+  # load, the list starts at hg38. It is rendered again after each create
+  # or upload, even when vals$genome is unchanged, so a genome chosen for
+  # an earlier object doesn't carry over.
   output$table_genome_ui <- renderUI({
     input$get_musica_object
     input$upload_musica
-    selected <- if (is.null(vals$genome)) "hg38" else vals$genome
+    selected <- if (isTRUE(vals$genome %in% supported_genomes())) {
+      vals$genome
+    } else {
+      "hg38"
+    }
     selectInput("table_genome_list", "Reference genome:", supported_genomes(),
                 selected = selected, width = "100%")
   })
 
   output$table_genome_warning <- renderText({
     req(input$select_table, input$table_genome_list)
-    table_genome_problem(input$select_table, input$table_genome_list)
+    table_genome_problem(input$select_table, input$table_genome_list,
+                         vals$genome)
   })
 
   # Event listener for add table button.
@@ -1180,7 +1207,7 @@ server <- function(input, output, session) {
     # Check the genome first, so an unsupported one isn't found only after
     # the overwrite prompt
     problem <- table_genome_problem(input$select_table,
-                                    input$table_genome_list)
+                                    input$table_genome_list, vals$genome)
     if (!is.null(problem)) {
       shinyalert::shinyalert(title = "Error", text = problem, type = "error")
       return()
@@ -1645,7 +1672,7 @@ server <- function(input, output, session) {
       })
     } else {
       output$compare_result_b_cosmic <- renderUI({
-        # Start from the build the variants were imported with, when known
+        # Start from the build recorded in the musica object, when known
         build <- if (isTRUE(vals$genome %in% c("hg19", "hg38"))) {
           vals$genome
         } else {

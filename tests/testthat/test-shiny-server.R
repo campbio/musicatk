@@ -605,11 +605,23 @@ test_that("the Build Tables genome list offers the selectable builds (#295)", {
   })
 })
 
-test_that("Build Tables selects the genome of the created object (#295)", {
+# Replaces create_musica_from_variants() for the calling test with one that
+# returns musica_sbs96_tiny on the build of 'genome', as the real function
+# records it
+mock_create_musica <- function(env = parent.frame()) {
   local_mocked_bindings(
-    create_musica_from_variants = function(...) musica_sbs96_tiny,
-    .package = "musicatk"
+    create_musica_from_variants = function(x, genome, ...) {
+      m <- musica_sbs96_tiny
+      genome_build(m) <- S4Vectors::metadata(genome)$genome
+      m
+    },
+    .package = "musicatk",
+    .env = env
   )
+}
+
+test_that("Build Tables selects the genome of the created object (#295)", {
+  mock_create_musica()
   record_notifications()
   env <- shiny_server_env()
   shiny::testServer(env$server, {
@@ -622,10 +634,7 @@ test_that("Build Tables selects the genome of the created object (#295)", {
 })
 
 test_that("re-creating an object with the same genome resets the list (#295)", {
-  local_mocked_bindings(
-    create_musica_from_variants = function(...) musica_sbs96_tiny,
-    .package = "musicatk"
-  )
+  mock_create_musica()
   record_notifications()
   # The rendered HTML is the same each time, so renders are counted: a
   # choice made on the client is only replaced by rendering the list again
@@ -656,13 +665,14 @@ test_that("re-creating an object with the same genome resets the list (#295)", {
 })
 
 test_that("an uploaded musica object resets the import genome (#295)", {
-  local_mocked_bindings(
-    create_musica_from_variants = function(...) musica_sbs96_tiny,
-    .package = "musicatk"
-  )
+  mock_create_musica()
   record_notifications()
+  # Saved by a version that didn't record the build (#225)
+  old <- musica_sbs96_tiny
+  attr(old, "genome_build") <- NULL
   path <- withr::local_tempfile(fileext = ".rds")
-  saveRDS(musica_sbs96_tiny, path)
+  # Bioconductor's saveRDS() stops on an object without the slot
+  base::saveRDS(old, path)
   env <- shiny_server_env()
   shiny::testServer(env$server, {
     # An object created earlier with mm10
@@ -673,11 +683,87 @@ test_that("an uploaded musica object resets the import genome (#295)", {
     session$setInputs(musica_file = list(name = "object.rds",
                                          datapath = path))
     session$setInputs(upload_musica = 1)
-    expect_identical(vals$musica, musica_sbs96_tiny)
+    # Uploads are updated, so the object is valid
+    expect_identical(vals$musica, updateObject(old))
+    expect_true(methods::validObject(vals$musica))
     # The uploaded object's build isn't known
     expect_null(vals$genome)
     expect_identical(selected_option(output$table_genome_ui), "hg38")
   })
+})
+
+test_that("Build Tables selects the build of an uploaded object (#225)", {
+  hg19 <- musica_sbs96_tiny
+  genome_build(hg19) <- "hg19"
+  path <- withr::local_tempfile(fileext = ".rds")
+  saveRDS(hg19, path)
+  env <- shiny_server_env()
+  shiny::testServer(env$server, {
+    session$setInputs(musica_file = list(name = "object.rds",
+                                         datapath = path))
+    session$setInputs(upload_musica = 1)
+    expect_identical(vals$genome, "hg19")
+    expect_identical(selected_option(output$table_genome_ui), "hg19")
+  })
+})
+
+test_that("an uploaded .rda object without a build is updated (#225)", {
+  old <- musica_sbs96_tiny
+  attr(old, "genome_build") <- NULL
+  path <- withr::local_tempfile(fileext = ".rda")
+  save(old, file = path)
+  env <- shiny_server_env()
+  shiny::testServer(env$server, {
+    session$setInputs(musica_file = list(name = "object.rda",
+                                         datapath = path))
+    session$setInputs(upload_musica = 1)
+    expect_true(methods::.hasSlot(vals$musica, "genome_build"))
+    expect_true(methods::validObject(vals$musica))
+    expect_null(vals$genome)
+  })
+})
+
+test_that("Build Tables says when the recorded build can't be used (#225)", {
+  hs1 <- musica_sbs96_tiny
+  genome_build(hs1) <- "hs1"
+  path <- withr::local_tempfile(fileext = ".rds")
+  saveRDS(hs1, path)
+  env <- shiny_server_env()
+  shiny::testServer(env$server, {
+    session$setInputs(musica_file = list(name = "object.rds",
+                                         datapath = path))
+    session$setInputs(upload_musica = 1)
+    expect_identical(selected_option(output$table_genome_ui), "hg38")
+    session$setInputs(select_table = "SBS96", table_genome_list = "hg38")
+    expect_identical(output$table_genome_warning,
+                     paste0("The samples of this musica object are on hs1, ",
+                            "which the app can't build tables for."))
+  })
+})
+
+test_that("Build Tables says when the genome isn't the recorded one (#225)", {
+  alerts <- record_shinyalerts()
+  modals <- record_modals()
+  path <- withr::local_tempfile(fileext = ".rds")
+  saveRDS(musica_sbs96_tiny, path)
+  env <- shiny_server_env()
+  shiny::testServer(env$server, {
+    session$setInputs(musica_file = list(name = "object.rds",
+                                         datapath = path))
+    session$setInputs(upload_musica = 1)
+    session$setInputs(select_table = "SBS96", table_genome_list = "hg19")
+    hint <- output$table_genome_warning
+    expect_identical(hint, paste0("The samples of this musica object are ",
+                                  "on hg38. Choose hg38 as the reference ",
+                                  "genome."))
+    # Create Table gives the same message, before asking to overwrite the
+    # SBS96 table
+    session$setInputs(add_table = 1)
+    expect_identical(alerts()[[1]]$text, hint)
+    session$setInputs(table_genome_list = "hg38")
+    expect_identical(output$table_genome_warning, "")
+  })
+  expect_identical(modals(), 0)
 })
 
 test_that("creating a musica object before importing shows an error", {
