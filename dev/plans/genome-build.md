@@ -67,9 +67,11 @@ because `annotate_transcript_strand()` has an argument of that name.
 
 - The object's build: the unique non-`NA` values of the stored builds.
   None means unknown; one is the build; more than one is mixed.
-- The argument's build: a build name through `.normalize_build()`; a
-  BSgenome through `metadata()$genome`; a TxDb or GRanges through a single
-  non-`NA` `GenomeInfoDb::genome()`. Otherwise it has none.
+- The argument's build: a known build name through `.genome_build()`
+  (other names have none, so the function's own "not supported" check
+  rejects them); a BSgenome through `metadata()$genome`; a TxDb or GRanges
+  through a single non-`NA` `GenomeInfoDb::genome()`, normalized.
+  Otherwise it has none.
 - Builds are compared after normalization.
 
 | Argument | Object | Result |
@@ -138,9 +140,11 @@ chromosome naming styles in the table builders.
   (`musica`, `musica_annot`, `musica_sbs96`, `musica_sbs96_tiny`, `res`,
   `res_annot`, `dbs_musica`, `indel_musica`, all made with
   `select_genome("hg38")`) and `full_benchmark_example`, runs
-  `updateObject()`, sets `"hg38"` (on `ground_truth` for the benchmark)
-  and saves them with the same compression as the existing scripts.
-  Counts and results are unchanged.
+  `updateObject()`, sets `"hg38"` on the 8 musica objects and saves them
+  with the same compression as the existing scripts. The benchmark's
+  `ground_truth` was made from counts, so it gets the slot with no build
+  recorded, as `create_musica_from_counts()` gives. Counts and results are
+  unchanged.
 
 ## Docs
 
@@ -186,8 +190,8 @@ Written first; each must fail on its assertion before the code exists.
     slot in place; `updateObject()` makes it valid.
   - `updateObject()` on a `full_benchmark` whose `ground_truth` lacks the
     slot adds it.
-  - the bundled `musica` objects, and the `ground_truth` of
-    `full_benchmark_example`, record `"hg38"`.
+  - the bundled `musica` objects record `"hg38"`, and the `ground_truth`
+    of `full_benchmark_example` has the slot with no build.
 - `test-shiny-server.R`: uploading an hg19 object sets the Build Tables
   genome to hg19; uploading an object without the slot works and leaves
   the genome unset; choosing a genome that differs from the recorded build

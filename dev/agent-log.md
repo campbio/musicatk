@@ -815,3 +815,38 @@ data.frame is stored in `vals$musica` before `result_list()` errors on it;
 either way the session ends. The upload could check
 `methods::is(x, "musica")` and show errors as alerts, as Create Musica
 does since #292.
+
+---
+
+## 2026-12-04 — Follow-ups to the per-sample genome build (#225, ADR 0005)
+
+Left out of the #225 change by design; each needs its own issue.
+
+### 1. Build-by-build handling of samples on several builds
+
+A musica object can record different builds per sample, but
+`build_standard_table()`, `add_flank_to_variants()` and the two strand
+annotation functions stop on such an object. They could process each build's
+samples with that build's reference and combine the results.
+
+### 2. A function that combines musica objects
+
+musicatk can't combine musica objects, so data on different builds (for
+example TCGA on hg19 and PCAWG on hg38) can only be combined as count tables
+through `create_musica_from_counts()`, which records no build. A combining
+function would carry each sample's build over.
+
+### 3. `compare_cosmic_v3()` doesn't use the recorded build
+
+Its `genome_build` argument still defaults to `"hg19"`, so comparing results
+from hg38 samples uses the GRCh37 catalogue unless the build is given. It
+could default to the samples' recorded build, as the Shiny Compare tab does.
+
+### 4. The table builders don't map chromosome naming styles
+
+`annotate_transcript_strand()` and `annotate_replication_strand()` map
+variant chromosome names to the reference's style (`.match_seqlevels()`), but
+`build_standard_table()` and `add_flank_to_variants()` pass names to
+`getSeq()` as they are. An object created with an NCBI-style BSgenome
+(`"1"`) records hg38, and the `NULL` default (UCSC hg38, `"chr1"`) now stops
+with a naming-style error; mapping the names would let it work.

@@ -49,6 +49,7 @@ reference:
   - '`supported_genomes`'
   - '`create_musica_from_variants`'  
   - '`create_musica_from_counts`' 
+  - '`genome_build`'
   - '`subset_musica_by_annotation`'
   - '`subset_musica_by_counts`'
   - '`subset_variant_by_type`'
