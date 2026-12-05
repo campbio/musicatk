@@ -875,7 +875,6 @@ setMethod(
 #' @param object A \code{musica} object.
 #' @return \code{show()} prints the object and returns \code{NULL}
 #' invisibly.
-#' @export
 setMethod(
   f = "show",
   signature = "musica",

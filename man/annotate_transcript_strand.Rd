@@ -46,5 +46,6 @@ data(musica)
 annotate_transcript_strand(musica, "hg38")
 
 # The build recorded for the samples
+data(musica)
 annotate_transcript_strand(musica)
 }

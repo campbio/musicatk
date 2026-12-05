@@ -256,6 +256,7 @@ subset_variant_by_type <- function(tab, type) {
 #' annotate_transcript_strand(musica, "hg38")
 #'
 #' # The build recorded for the samples
+#' data(musica)
 #' annotate_transcript_strand(musica)
 #' @export
 annotate_transcript_strand <- function(musica, genome_build = NULL,
@@ -347,8 +348,8 @@ annotate_transcript_strand <- function(musica, genome_build = NULL,
 #' strand is the lagging-strand template, as in \code{\link{rep_range}}.
 #' \code{NULL} (the default) uses the build recorded for the samples (see
 #' \code{\link{genome_build}}). A build, or a GRanges whose
-#' \code{\link[GenomeInfoDb]{genome}} is a build, other than the recorded
-#' one gives an error.
+#' \code{GenomeInfoDb::genome()} is a build, other than the recorded one
+#' gives an error.
 #' @param build_table Automatically build a table from this annotation
 #' @return None
 #' @details Each SBS gets the replication strand of its pyrimidine (C or T)
@@ -372,6 +373,7 @@ annotate_transcript_strand <- function(musica, genome_build = NULL,
 #' annotate_replication_strand(musica, "hg38")
 #'
 #' # The build recorded for the samples
+#' data(musica)
 #' annotate_replication_strand(musica)
 #' @export
 annotate_replication_strand <- function(musica, rep_range = NULL,

@@ -19,8 +19,8 @@ whose first metadata column labels each range \code{"leading"} or
 strand is the lagging-strand template, as in \code{\link{rep_range}}.
 \code{NULL} (the default) uses the build recorded for the samples (see
 \code{\link{genome_build}}). A build, or a GRanges whose
-\code{\link[GenomeInfoDb]{genome}} is a build, other than the recorded
-one gives an error.}
+\code{GenomeInfoDb::genome()} is a build, other than the recorded one
+gives an error.}
 
 \item{build_table}{Automatically build a table from this annotation}
 }
@@ -53,5 +53,6 @@ data(musica)
 annotate_replication_strand(musica, "hg38")
 
 # The build recorded for the samples
+data(musica)
 annotate_replication_strand(musica)
 }
