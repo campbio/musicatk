@@ -12,6 +12,10 @@ and samples annotations}
 \arguments{
 \item{object}{A \code{musica} object.}
 }
+\value{
+\code{show()} prints the object and returns \code{NULL}
+invisibly.
+}
 \description{
 Samples are matched by name, and \code{\link{sample_names}} (the
 \code{Samples} column of the sample annotations) sets their order: every

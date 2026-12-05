@@ -873,6 +873,8 @@ setMethod(
 # genome_build slot, as it shows every slot
 #' @rdname musica-class
 #' @param object A \code{musica} object.
+#' @return \code{show()} prints the object and returns \code{NULL}
+#' invisibly.
 #' @export
 setMethod(
   f = "show",
