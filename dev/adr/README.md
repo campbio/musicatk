@@ -37,3 +37,4 @@ both kept in place. The record of what we used to think is the point.
 | [0002](0002-withr-for-seeded-prediction.md) | Import withr to seed exposure prediction | Accepted | 2026-11-09 |
 | [0003](0003-versioned-cosmic-signatures.md) | Ship each COSMIC signature version as its own data objects | Accepted | 2026-11-12 |
 | [0004](0004-benchmark-summaries-as-data-frames.md) | Store benchmark summaries as data.frames | Accepted | 2026-11-13 |
+| [0005](0005-per-sample-genome-build.md) | Record the genome build of each sample in the musica object | Accepted | 2026-12-04 |

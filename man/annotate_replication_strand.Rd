@@ -4,7 +4,7 @@
 \alias{annotate_replication_strand}
 \title{Add replication strand annotation to SBS variants based on bedgraph file}
 \usage{
-annotate_replication_strand(musica, rep_range, build_table = TRUE)
+annotate_replication_strand(musica, rep_range = NULL, build_table = TRUE)
 }
 \arguments{
 \item{musica}{A \code{\linkS4class{musica}} object.}
@@ -16,7 +16,11 @@ replication strand data: \code{"hg19"} (also \code{"19"} or
 doesn't matter. Or a GRanges object on the same build as the variants,
 whose first metadata column labels each range \code{"leading"} or
 \code{"lagging"} for the plus strand: \code{"lagging"} means the plus
-strand is the lagging-strand template, as in \code{\link{rep_range}}.}
+strand is the lagging-strand template, as in \code{\link{rep_range}}.
+\code{NULL} (the default) uses the build recorded for the samples (see
+\code{\link{genome_build}}). A build, or a GRanges whose
+\code{GenomeInfoDb::genome()} is a build, other than the recorded one
+gives an error.}
 
 \item{build_table}{Automatically build a table from this annotation}
 }
@@ -47,4 +51,8 @@ even after mapping, an error is given.
 \examples{
 data(musica)
 annotate_replication_strand(musica, "hg38")
+
+# The build recorded for the samples
+data(musica)
+annotate_replication_strand(musica)
 }

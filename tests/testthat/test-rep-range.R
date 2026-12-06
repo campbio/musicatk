@@ -83,6 +83,8 @@ test_that("annotate_replication_strand accepts a build name", {
 test_that("annotate_replication_strand rejects other rep_range values", {
   msg <- "Replication strand data is bundled for hg19 and hg38 only"
   data(musica)
+  # With no recorded build, so "mm10" isn't rejected as a mismatch (#225)
+  genome_build(musica) <- NA
   expect_error(annotate_replication_strand(musica, "mm10"), msg,
     fixed = TRUE
   )

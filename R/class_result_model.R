@@ -96,6 +96,7 @@ setValidity("result_model", .valid_result_model)
       "in the result list."
     )
   }
+  musica <- .update_musica(musica)
   musica@result_list[[result]] <- update(musica@result_list[[result]])
   return(musica)
 }
@@ -187,8 +188,7 @@ setReplaceMethod(
   signature = c("musica", "matrix"),
   definition = function(x, result, modality, model_id, value) {
     x@result_list[[result]]@modality[[modality]][[model_id]]@exposures <- value
-    methods::validObject(x)
-    return(x)
+    return(.validate_musica(x))
   }
 )
 
@@ -298,6 +298,7 @@ setReplaceMethod(
   f = "signatures",
   signature = c("musica", "matrix"),
   definition = function(x, result, modality, model_id, value) {
+    x <- .update_musica(x)
     x@result_list[[result]]@modality[[modality]][[model_id]]@signatures <- value
     return(x)
   }
@@ -752,6 +753,7 @@ setReplaceMethod(
   f = "metrics",
   signature = c("musica", "SimpleList"),
   definition = function(x, result, modality, model_id, value) {
+    x <- .update_musica(x)
     x@result_list[[result]]@modality[[modality]][[model_id]]@metrics <- value
     return(x)
   }
@@ -858,6 +860,7 @@ setReplaceMethod(
   f = "umap",
   signature = c("musica", "matrix"),
   definition = function(x, result, modality, model_id, value) {
+    x <- .update_musica(x)
     x@result_list[[result]]@modality[[modality]][[model_id]]@umap <- value
     return(x)
   }

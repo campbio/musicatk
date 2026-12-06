@@ -15,7 +15,9 @@ NULL
 #' @param musica Input samples
 #' @param g A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 #' which genome reference the variants and their coordinates were derived
-#' from.
+#' from. \code{NULL} (the default) uses \code{\link{select_genome}} of the
+#' build recorded for the samples (see \code{\link{genome_build}}). A
+#' BSgenome on another build than the recorded one gives an error.
 #' @param flank_start Start of flank area to add, can be positive or negative
 #' @param flank_end End of flank area to add, can be positive or negative
 #' @param build_table Automatically build a table using the annotation and add
@@ -27,9 +29,20 @@ NULL
 #' g <- select_genome("hg38")
 #' add_flank_to_variants(musica_sbs96_tiny, g, 1, 2)
 #' add_flank_to_variants(musica_sbs96_tiny, g, -2, -1)
+#'
+#' # The genome of the build recorded for the samples
+#' add_flank_to_variants(musica_sbs96_tiny,
+#'   flank_start = 1, flank_end = 2,
+#'   overwrite = TRUE
+#' )
 #' @export
-add_flank_to_variants <- function(musica, g, flank_start, flank_end,
+add_flank_to_variants <- function(musica, g = NULL, flank_start, flank_end,
                                   build_table = TRUE, overwrite = FALSE) {
+  .check_genome_arg(g, paste(
+    "flank_start is the third argument: name it, for example",
+    "flank_start = 1."
+  ))
+  g <- .resolve_genome(musica, g)
   stopifnot(sign(flank_start) == sign(flank_end), flank_start < flank_end)
 
   direction <- ifelse(sign(flank_start) == 1, "r", "l")
@@ -218,7 +231,9 @@ subset_variant_by_type <- function(tab, type) {
 #' @param genome_build Which genome build to use: \code{"hg19"} (also
 #' \code{"19"} or \code{"GRCh37"}), \code{"hg38"} (also \code{"38"} or
 #' \code{"GRCh38"}), in any case, or a custom TxDb object. See
-#' \code{\link{supported_genomes}}.
+#' \code{\link{supported_genomes}}. \code{NULL} (the default) uses the
+#' build recorded for the samples (see \code{\link{genome_build}}). A
+#' build, or a TxDb on a build, other than the recorded one gives an error.
 #' @param build_table Automatically build a table from this annotation
 #' @details Each SBS in a gene gets \code{"T"} (transcribed) or \code{"U"}
 #' (untranscribed): the strand its pyrimidine (C or T) reference base is
@@ -239,9 +254,14 @@ subset_variant_by_type <- function(tab, type) {
 #' @examples
 #' data(musica)
 #' annotate_transcript_strand(musica, "hg38")
+#'
+#' # The build recorded for the samples
+#' data(musica)
+#' annotate_transcript_strand(musica)
 #' @export
-annotate_transcript_strand <- function(musica, genome_build,
+annotate_transcript_strand <- function(musica, genome_build = NULL,
                                        build_table = TRUE) {
+  genome_build <- .resolve_build(musica, genome_build, "genome_build")
   # Anything but a TxDb or a build in supported_genomes() gets the error
   build <- .genome_build(genome_build)
   txdb_pkgs <- .strand_data()$Transcript_Strand
@@ -326,6 +346,10 @@ annotate_transcript_strand <- function(musica, genome_build,
 #' whose first metadata column labels each range \code{"leading"} or
 #' \code{"lagging"} for the plus strand: \code{"lagging"} means the plus
 #' strand is the lagging-strand template, as in \code{\link{rep_range}}.
+#' \code{NULL} (the default) uses the build recorded for the samples (see
+#' \code{\link{genome_build}}). A build, or a GRanges whose
+#' \code{GenomeInfoDb::genome()} is a build, other than the recorded one
+#' gives an error.
 #' @param build_table Automatically build a table from this annotation
 #' @return None
 #' @details Each SBS gets the replication strand of its pyrimidine (C or T)
@@ -347,8 +371,14 @@ annotate_transcript_strand <- function(musica, genome_build,
 #' @examples
 #' data(musica)
 #' annotate_replication_strand(musica, "hg38")
+#'
+#' # The build recorded for the samples
+#' data(musica)
+#' annotate_replication_strand(musica)
 #' @export
-annotate_replication_strand <- function(musica, rep_range, build_table = TRUE) {
+annotate_replication_strand <- function(musica, rep_range = NULL,
+                                        build_table = TRUE) {
+  rep_range <- .resolve_build(musica, rep_range, "rep_range")
   rep_range <- .select_rep_range(rep_range)
   dat <- variants(musica)
   sbs_index <- which(dat$Variant_Type == "SBS")

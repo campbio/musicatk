@@ -153,6 +153,7 @@ setReplaceMethod(
   f = "parameter",
   signature = c("musica", "list"),
   definition = function(x, result, value) {
+    x <- .update_musica(x)
     x@result_list[[result]]@parameter <- value
     return(x)
   }
@@ -214,8 +215,7 @@ setReplaceMethod(
   signature = c("musica", "list"),
   definition = function(x, result, value) {
     x@result_list[[result]]@hyperparameter <- value
-    methods::validObject(x)
-    return(x)
+    return(.validate_musica(x))
   }
 )
 
@@ -286,6 +286,5 @@ setMethod(
     musica@result_list[[result_name]]@modality[[modality]] <- list()
   }
   musica@result_list[[result_name]]@modality[[modality]][[model_id]] <- model
-  methods::validObject(musica)
-  return(musica)
+  return(.validate_musica(musica))
 }

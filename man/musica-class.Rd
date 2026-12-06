@@ -3,8 +3,19 @@
 \docType{class}
 \name{musica-class}
 \alias{musica-class}
+\alias{show,musica-method}
 \title{The primary object that contains variants, count_tables,
 and samples annotations}
+\usage{
+\S4method{show}{musica}(object)
+}
+\arguments{
+\item{object}{A \code{musica} object.}
+}
+\value{
+\code{show()} prints the object and returns \code{NULL}
+invisibly.
+}
 \description{
 Samples are matched by name, and \code{\link{sample_names}} (the
 \code{Samples} column of the sample annotations) sets their order: every
@@ -22,5 +33,9 @@ order. A validity method checks this.
 \item{\code{sample_annotations}}{Sample-level annotations (e.g. age, sex, primary)}
 
 \item{\code{result_list}}{Results from various algorithms, modalities, and models}
+
+\item{\code{genome_build}}{The genome build of each sample's variants, named by
+sample and in the order of \code{\link{sample_names}}, or empty when no
+build is recorded. Use \code{\link{genome_build}} to get or set it.}
 }}
 

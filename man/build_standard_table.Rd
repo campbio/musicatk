@@ -6,7 +6,7 @@
 \usage{
 build_standard_table(
   musica,
-  g,
+  g = NULL,
   modality,
   strand_type = NULL,
   overwrite = FALSE,
@@ -19,7 +19,10 @@ build_standard_table(
 
 \item{g}{A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 which genome reference the variants and their coordinates were derived
-from.}
+from. \code{NULL} (the default) uses \code{\link{select_genome}} of the
+build recorded for the samples (see \code{\link{genome_build}}). A
+BSgenome on another build than the recorded one gives an error. Not used
+for DBS78 tables.}
 
 \item{modality}{Modality of table to build. One of \code{"SBS96"},
 \code{"SBS192"}, \code{"DBS"}, or \code{"Indel"}.}
@@ -95,4 +98,8 @@ build_standard_table(dbs_musica, g, "DBS", overwrite = TRUE)
 
 data(indel_musica)
 build_standard_table(indel_musica, g, modality = "INDEL")
+
+# The genome of the build recorded for the samples
+data(musica)
+build_standard_table(musica, modality = "SBS96", overwrite = TRUE)
 }
