@@ -247,8 +247,9 @@ Here, each signature is named after the etiology of the most similar COSMIC V3
 signature among a few with well-known etiologies (see the comparison to COSMIC
 below). The exome version of
 the COSMIC signatures is used because these samples were sequenced by whole
-exome sequencing, and `genome_build = "hg38"` because the variants were called
-on hg38. For whole genome data, use `sample_type = "genome"`. By default the
+exome sequencing. The catalogue's genome build is the one recorded for the
+samples, hg38 here; set it with `genome_build` if none is recorded, as for
+objects created from count tables. For whole genome data, use `sample_type = "genome"`. By default the
 comparison uses the latest COSMIC version, v3.6 (101 SBS signatures), and
 `compare_cosmic_v3` prints a message naming the version and build it used. Set
 `cosmic_version = "3.0"` to reproduce results from earlier versions of
@@ -261,9 +262,7 @@ threshold of 0.7 keeps it among the matches:
 
 ```{r, name_sigs}
 # Compare each signature to the COSMIC V3 signatures
-matches <- compare_cosmic_v3(musica, "ex_result", "exome",
-  genome_build = "hg38", threshold = 0.7
-)
+matches <- compare_cosmic_v3(musica, "ex_result", "exome", threshold = 0.7)
 
 # COSMIC signatures with well-known etiologies
 etiology <- c(
