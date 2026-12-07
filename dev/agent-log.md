@@ -852,3 +852,19 @@ variant chromosome names to the reference's style (`.match_seqlevels()`), but
 `getSeq()` as they are. An object created with an NCBI-style BSgenome
 (`"1"`) records hg38, and the `NULL` default (UCSC hg38, `"chr1"`) now stops
 with a naming-style error; mapping the names would let it work.
+
+## 2026-12-06 — Shiny Compare tab and the recorded build (#299 follow-up)
+
+Found by `/code-review` on the #299 branch; not fixed there, since it
+predates it.
+
+The Compare tab (`inst/shiny/server.R`, around the `compare_cosmic_v3()`
+call) always passes its genome build input, which starts at the shared
+recorded build or else "hg19". For an object whose samples are on several
+builds, `shared_genome()` is `NULL`, so the tab compares every sample to
+the GRCh37 catalogue, where `compare_cosmic_v3()` at the console stops and
+asks for `genome_build`. The `tryCatch` around the call handles only
+errors, so the warning `compare_cosmic_v3()` gives for a build that
+differs from the recorded one reaches only the R console. The app could
+pass `NULL` until the user changes the build, and show warnings as
+notifications, as the import tab does.
