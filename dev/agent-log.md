@@ -868,3 +868,5 @@ errors, so the warning `compare_cosmic_v3()` gives for a build that
 differs from the recorded one reaches only the R console. The app could
 pass `NULL` until the user changes the build, and show warnings as
 notifications, as the import tab does.
+
+Filed as #304.
