@@ -1,3 +1,11 @@
+# musicatk 2.7.35 (2026-12-06)
+* `compare_cosmic_v3()`'s `genome_build` now defaults to `NULL`, the build recorded for the samples, as for the other functions with a build argument (#299, ADR 0005). Results change for calls that leave out `genome_build` on samples recorded as hg38, including the bundled data sets: they are compared to the GRCh38 catalogue, where before the default was hg19 (GRCh37).
+  * When no build is recorded, as for objects from `create_musica_from_counts()`, or the recorded build has no COSMIC catalogue, such as mm10, hg19 is used as before, with a message.
+  * Samples recorded on several builds stop unless `genome_build` is given.
+  * The v3.0 SBS and DBS catalogues are GRCh37 only, so `cosmic_version = "3.0"` compares samples recorded as hg38 to them, with a message, and gives the same results as before.
+  * Unlike the other functions, which stop, a given build that differs from the recorded one is used, with a warning.
+  * The Indel catalogue is the same for every build, so Indel comparisons don't use the recorded build.
+
 # musicatk 2.7.34 (2026-12-04)
 * A musica object records the genome build of each sample (#225, ADR 0005). Results don't change for calls with the right build; calls with a build other than the recorded one now stop.
   * `create_musica_from_variants()` records the build of its BSgenome for every sample. `genome_build()` gets the builds, named by sample, and `genome_build<-` sets them. Known builds are stored by their UCSC names, so "GRCh38" is stored as "hg38". `create_musica_from_counts()` records no build.
