@@ -16,7 +16,7 @@ compare_cosmic_v3(
   result_rename = deparse(substitute(model_id)),
   decimals = 2,
   same_scale = FALSE,
-  genome_build = "hg19",
+  genome_build = NULL,
   cosmic_version = "latest"
 )
 }
@@ -48,9 +48,17 @@ will be adjusted for each signature. Default \code{TRUE}.}
 \item{genome_build}{Reference build the COSMIC signatures are normalized to,
 either \code{"hg19"}/\code{"GRCh37"} or \code{"hg38"}/\code{"GRCh38"}. This
 should match the build the variants were called against. Case is ignored,
-and \code{"19"}, \code{"38"}, \code{19} and \code{38} also work. COSMIC
-publishes one Indel catalogue per version, used for either build. The v3.0
-exome catalogue is GRCh37 only. Default \code{"hg19"}.}
+and \code{"19"}, \code{"38"}, \code{19} and \code{38} also work. If
+\code{NULL}, the build recorded for the samples (see
+\code{\link{genome_build}}) is used. When no build is recorded, as for
+objects from \code{\link{create_musica_from_counts}}, or the recorded
+build has no COSMIC catalogue, such as mm10, hg19 is used, with a message.
+Samples recorded on several builds need \code{genome_build}. A given
+build that differs from the recorded one is used, with a warning. COSMIC
+publishes one Indel catalogue per version, used for any build, so
+\code{NULL} needs no recorded build for Indel. The v3.0 SBS and DBS
+catalogues are GRCh37 only: to compare hg38 samples to them, pass
+\code{genome_build = "hg19"}. Default \code{NULL}.}
 
 \item{cosmic_version}{COSMIC version to compare against: \code{"latest"},
 \code{"3.0"} or \code{"3.6"} (also given as the number \code{3.6} or as
@@ -74,10 +82,10 @@ SBS and only genome for DBS or Indel classes
 }
 \examples{
 data(res)
-# The example data are hg38, so compare against the GRCh38 catalogue
+# Compare to the catalogue for the samples' recorded build, hg38
 compare_cosmic_v3(res,
   model_id = "res", modality = "SBS96",
-  sample_type = "genome", genome_build = "hg38", threshold = 0.8
+  sample_type = "genome", threshold = 0.8
 )
 }
 \seealso{
