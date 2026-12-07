@@ -301,10 +301,16 @@ compare_cosmic_v3 <- function(musica, model_id, sample_type, modality = "SBS96",
     stop("Only SBS, DBS, and Indel classes are supported")
   }
   cosmic_version <- .cosmic_version(cosmic_version)
+  build <- .compare_build(musica, genome_build, sample_type, cosmic_modality)
+  # e.g. v3.0, which is GRCh37 only, for samples recorded as hg38
+  hint <- if (is.null(genome_build)) {
+    paste0(
+      ". ", build, " is the build recorded for the samples; pass ",
+      "'genome_build' to compare to a catalogue for another build"
+    )
+  }
   catalogue <- .select_cosmic_catalogue(
-    sample_type, cosmic_modality,
-    .compare_build(musica, genome_build, sample_type, cosmic_modality),
-    cosmic_version
+    sample_type, cosmic_modality, build, cosmic_version, hint
   )
   message(catalogue$message)
   cosmic_title <- paste0("COSMIC Signatures (v", catalogue$version, ")")
@@ -465,7 +471,11 @@ compare_cosmic_v3 <- function(musica, model_id, sample_type, modality = "SBS96",
   human <- builds[builds %in% c("hg19", "hg38")]
   differ <- setdiff(human, given)
   if (length(differ) > 0) {
-    who <- if (length(human) > 1) "some samples are" else "the samples are"
+    who <- if (all(stored %in% differ)) {
+      "the samples are"
+    } else {
+      "some samples are"
+    }
     warning(
       "'genome_build' is ", given, ", but ", who, " recorded as ",
       paste(differ, collapse = ", "), ". The comparison uses the COSMIC ",
@@ -499,7 +509,8 @@ compare_cosmic_v3 <- function(musica, model_id, sample_type, modality = "SBS96",
 # Pick the catalogue for a sample type, modality, build and version. "latest"
 # is the newest version with a matching catalogue; there is no fallback to
 # another build or version.
-.select_cosmic_catalogue <- function(sample_type, modality, build, version) {
+.select_cosmic_catalogue <- function(sample_type, modality, build, version,
+                                     hint = NULL) {
   catalogues <- .cosmic_catalogues()
   offered <- catalogues[catalogues$sample_type == sample_type &
                           catalogues$modality == modality, ]
@@ -516,7 +527,7 @@ compare_cosmic_v3 <- function(musica, model_id, sample_type, modality = "SBS96",
     stop(
       "musicatk has no COSMIC ", requested, modality, " ", sample_type,
       " catalogue for ", build, ". Available for ", modality, " ",
-      sample_type, ": ", paste(available, collapse = ", ")
+      sample_type, ": ", paste(available, collapse = ", "), hint
     )
   }
   newest <- order(numeric_version(matches$version), decreasing = TRUE)[1]

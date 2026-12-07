@@ -842,6 +842,8 @@ Its `genome_build` argument still defaults to `"hg19"`, so comparing results
 from hg38 samples uses the GRCh37 catalogue unless the build is given. It
 could default to the samples' recorded build, as the Shiny Compare tab does.
 
+Filed as #299; fixed in 2.7.35.
+
 ### 4. The table builders don't map chromosome naming styles
 
 `annotate_transcript_strand()` and `annotate_replication_strand()` map

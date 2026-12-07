@@ -11,6 +11,13 @@ library(musicatk)
 # The same, without the message that names the catalogue used
 .silent_compare <- function(...) suppressMessages(.quiet_compare(...))
 
+# The messages of .quiet_compare(...), its result in "value"
+.compare_messages <- function(...) {
+  value <- NULL
+  messages <- testthat::capture_messages(value <- .quiet_compare(...))
+  list(messages = messages, value = value)
+}
+
 # The comparison compare_cosmic_v3() should return against a given catalogue,
 # which it names in the "cosmic_catalogue" attribute
 .expected <- function(musica, modality, model_id, cosmic, threshold) {
@@ -234,14 +241,16 @@ test_that("compare_cosmic_v3 has one Indel catalogue per version", {
     )
   )
   mixed <- c("hg19", rep("hg38", length(sample_names(m)) - 1))
-  for (builds in list(NA, mixed)) {
-    expect_message(
-      got <- .quiet_compare(.on_build(m, builds), "ind", "genome",
+  for (builds in list(NA, mixed, "mm10")) {
+    expect_no_warning(
+      got <- .compare_messages(.on_build(m, builds), "ind", "genome",
         modality = "IND83", threshold = 0.5
-      ),
-      "^Comparing to COSMIC v3.6 IND83"
+      )
     )
-    expect_equal(got, latest)
+    # Only the message naming the catalogue
+    expect_length(got$messages, 1)
+    expect_match(got$messages, "^Comparing to COSMIC v3.6 IND83")
+    expect_equal(got$value, latest)
   }
   expect_equal(
     .silent_compare(m, "ind", "genome", modality = "IND83",
@@ -361,14 +370,13 @@ test_that("compare_cosmic_v3 uses hg19 when no human build is recorded", {
   )
   expect_equal(got, grch37)
   # A given build is used as given, without the message
-  expect_message(
-    got <- .quiet_compare(none, "res", "genome", genome_build = "hg38",
-      threshold = 0.5
-    ),
-    "^Comparing to COSMIC"
+  got <- .compare_messages(none, "res", "genome", genome_build = "hg38",
+    threshold = 0.5
   )
+  expect_length(got$messages, 1)
+  expect_match(got$messages, "^Comparing to COSMIC")
   expect_equal(
-    got, .expected(res, "SBS96", "res", cosmic_v3_6_sbs_sigs_grch38, 0.5)
+    got$value, .expected(res, "SBS96", "res", cosmic_v3_6_sbs_sigs_grch38, 0.5)
   )
   expect_no_warning(
     .silent_compare(mouse, "res", "genome", genome_build = "hg38",
@@ -397,6 +405,23 @@ test_that("compare_cosmic_v3 warns when genome_build differs from the record", {
     "recorded as hg38"
   )
   expect_equal(got, .expected(res, "SBS96", "res", cosmic_v3_sbs_sigs, 0.5))
+  # Without it, the recorded hg38 has no v3.0 catalogue
+  for (sample_type in c("genome", "exome")) {
+    expect_error(
+      .quiet_compare(res, "res", sample_type, cosmic_version = "3.0"),
+      paste(
+        "GRCh38 is the build recorded for the samples; pass 'genome_build'",
+        "to compare to a catalogue for another build"
+      )
+    )
+  }
+  # A given build that has no catalogue gets no such hint
+  expect_error(
+    .quiet_compare(res, "res", "genome", genome_build = "hg38",
+      cosmic_version = "3.0"
+    ),
+    "v3.6 GRCh38$"
+  )
 })
 
 test_that("compare_cosmic_v3 needs genome_build for mixed builds", {
@@ -413,6 +438,15 @@ test_that("compare_cosmic_v3 needs genome_build for mixed builds", {
     ),
     "'genome_build' is hg19, but some samples are recorded as hg38"
   )
+  # Also when the other samples have no build or a mouse build
+  for (other in c(NA, "mm10")) {
+    expect_warning(
+      .silent_compare(.on_build(res, c(other, rep("hg38", n - 1))), "res",
+        "genome", genome_build = "hg19", threshold = 0.5
+      ),
+      "some samples are recorded as hg38"
+    )
+  }
   expect_equal(
     got, .expected(res, "SBS96", "res", cosmic_v3_6_sbs_sigs_grch37, 0.5)
   )
