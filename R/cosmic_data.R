@@ -146,7 +146,8 @@
 #' GRCh37 trinucleotide frequencies. \code{\link{cosmic_v3_6_sbs_sigs_grch38}}
 #' has the same signatures normalized to GRCh38. Use the object that matches the
 #' build the variants were called against. \code{compare_cosmic_v3()} picks it
-#' from \code{genome_build}.
+#' from \code{genome_build}, by default the build recorded for the
+#' samples.
 #'
 #' @docType data
 #'
@@ -171,7 +172,8 @@
 #' GRCh38 trinucleotide frequencies. \code{\link{cosmic_v3_6_sbs_sigs_grch37}}
 #' has the same signatures normalized to GRCh37. Use the object that matches the
 #' build the variants were called against. \code{compare_cosmic_v3()} picks it
-#' from \code{genome_build}.
+#' from \code{genome_build}, by default the build recorded for the
+#' samples.
 #'
 #' @docType data
 #'
@@ -198,7 +200,7 @@
 #' normalized to the GRCh38 exome, and
 #' \code{\link{cosmic_v3_6_sbs_sigs_grch37}} to the GRCh37 genome.
 #' \code{compare_cosmic_v3(sample_type = "exome")} picks it from
-#' \code{genome_build}.
+#' \code{genome_build}, by default the build recorded for the samples.
 #'
 #' @docType data
 #'
@@ -228,7 +230,7 @@
 #' normalized to the GRCh37 exome, and
 #' \code{\link{cosmic_v3_6_sbs_sigs_grch38}} to the GRCh38 genome.
 #' \code{compare_cosmic_v3(sample_type = "exome")} picks it from
-#' \code{genome_build}.
+#' \code{genome_build}, by default the build recorded for the samples.
 #'
 #' @docType data
 #'
@@ -256,7 +258,8 @@
 #' GRCh37 dinucleotide frequencies. \code{\link{cosmic_v3_6_dbs_sigs_grch38}}
 #' has the same signatures normalized to GRCh38. Use the object that matches the
 #' build the variants were called against. \code{compare_cosmic_v3()} picks it
-#' from \code{genome_build}.
+#' from \code{genome_build}, by default the build recorded for the
+#' samples.
 #'
 #' @docType data
 #'
@@ -281,7 +284,8 @@
 #' GRCh38 dinucleotide frequencies. \code{\link{cosmic_v3_6_dbs_sigs_grch37}}
 #' has the same signatures normalized to GRCh37. Use the object that matches the
 #' build the variants were called against. \code{compare_cosmic_v3()} picks it
-#' from \code{genome_build}.
+#' from \code{genome_build}, by default the build recorded for the
+#' samples.
 #'
 #' @docType data
 #'

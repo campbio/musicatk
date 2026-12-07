@@ -20,7 +20,8 @@ and cohorts. Contains the 22 COSMIC v3.6 DBS signatures normalized to the
 GRCh37 dinucleotide frequencies. \code{\link{cosmic_v3_6_dbs_sigs_grch38}}
 has the same signatures normalized to GRCh38. Use the object that matches the
 build the variants were called against. \code{compare_cosmic_v3()} picks it
-from \code{genome_build}.
+from \code{genome_build}, by default the build recorded for the
+samples.
 }
 \references{
 Alexandrov, L.B., Kim, J., Haradhvala, N.J. et al. (2020)

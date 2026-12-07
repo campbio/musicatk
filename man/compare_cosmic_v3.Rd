@@ -57,8 +57,9 @@ Samples recorded on several builds need \code{genome_build}. A given
 build that differs from the recorded one is used, with a warning. COSMIC
 publishes one Indel catalogue per version, used for any build, so
 \code{NULL} needs no recorded build for Indel. The v3.0 SBS and DBS
-catalogues are GRCh37 only: to compare hg38 samples to them, pass
-\code{genome_build = "hg19"}. Default \code{NULL}.}
+catalogues are GRCh37 only, so with \code{cosmic_version = "3.0"},
+\code{NULL} compares samples recorded as hg38 to them, with a message.
+Default \code{NULL}.}
 
 \item{cosmic_version}{COSMIC version to compare against: \code{"latest"},
 \code{"3.0"} or \code{"3.6"} (also given as the number \code{3.6} or as

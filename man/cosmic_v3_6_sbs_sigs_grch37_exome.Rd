@@ -25,7 +25,7 @@ GRCh37 exome trinucleotide frequencies, for whole-exome data.
 normalized to the GRCh38 exome, and
 \code{\link{cosmic_v3_6_sbs_sigs_grch37}} to the GRCh37 genome.
 \code{compare_cosmic_v3(sample_type = "exome")} picks it from
-\code{genome_build}.
+\code{genome_build}, by default the build recorded for the samples.
 }
 \references{
 Alexandrov, L.B., Kim, J., Haradhvala, N.J. et al. (2020)

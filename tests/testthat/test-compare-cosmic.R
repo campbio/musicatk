@@ -405,17 +405,30 @@ test_that("compare_cosmic_v3 warns when genome_build differs from the record", {
     "recorded as hg38"
   )
   expect_equal(got, .expected(res, "SBS96", "res", cosmic_v3_sbs_sigs, 0.5))
-  # Without it, the recorded hg38 has no v3.0 catalogue
-  for (sample_type in c("genome", "exome")) {
-    expect_error(
-      .quiet_compare(res, "res", sample_type, cosmic_version = "3.0"),
-      paste(
-        "GRCh38 is the build recorded for the samples; pass 'genome_build'",
-        "to compare to a catalogue for another build"
-      )
+  # Without it, v3.0 is used for its one build, as before 2.7.35
+  expect_message(
+    got <- .quiet_compare(res, "res", "genome", cosmic_version = "3.0",
+      threshold = 0.5
+    ),
+    paste(
+      "COSMIC v3.0 SBS96 genome signatures are for GRCh37 only, so the",
+      "samples, recorded as hg38, are compared to them"
     )
-  }
-  # A given build that has no catalogue gets no such hint
+  )
+  expect_equal(got, .expected(res, "SBS96", "res", cosmic_v3_sbs_sigs, 0.5))
+  expect_no_warning(
+    got <- .silent_compare(res, "res", "exome", cosmic_version = "3.0",
+      threshold = 0.5
+    )
+  )
+  expect_equal(got, .expected(res, "SBS96", "res",
+    cosmic_v3_sbs_sigs_exome, 0.5
+  ))
+  got <- .silent_compare(.dbs_model(), "dbs", "genome", modality = "DBS78",
+    cosmic_version = "3.0", threshold = 0.5
+  )
+  expect_identical(attr(got, "cosmic_catalogue"), "cosmic_v3_dbs_sigs")
+  # A given build without a v3.0 catalogue still stops
   expect_error(
     .quiet_compare(res, "res", "genome", genome_build = "hg38",
       cosmic_version = "3.0"

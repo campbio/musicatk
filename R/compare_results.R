@@ -229,8 +229,9 @@ compare_results <- function(musica, model_id, other_model_id,
 #' build that differs from the recorded one is used, with a warning. COSMIC
 #' publishes one Indel catalogue per version, used for any build, so
 #' \code{NULL} needs no recorded build for Indel. The v3.0 SBS and DBS
-#' catalogues are GRCh37 only: to compare hg38 samples to them, pass
-#' \code{genome_build = "hg19"}. Default \code{NULL}.
+#' catalogues are GRCh37 only, so with \code{cosmic_version = "3.0"},
+#' \code{NULL} compares samples recorded as hg38 to them, with a message.
+#' Default \code{NULL}.
 #' @param cosmic_version COSMIC version to compare against: \code{"latest"},
 #' \code{"3.0"} or \code{"3.6"} (also given as the number \code{3.6} or as
 #' \code{"v3.6"}). \code{"latest"} uses the newest version that
@@ -301,16 +302,11 @@ compare_cosmic_v3 <- function(musica, model_id, sample_type, modality = "SBS96",
     stop("Only SBS, DBS, and Indel classes are supported")
   }
   cosmic_version <- .cosmic_version(cosmic_version)
-  build <- .compare_build(musica, genome_build, sample_type, cosmic_modality)
-  # e.g. v3.0, which is GRCh37 only, for samples recorded as hg38
-  hint <- if (is.null(genome_build)) {
-    paste0(
-      ". ", build, " is the build recorded for the samples; pass ",
-      "'genome_build' to compare to a catalogue for another build"
-    )
-  }
+  build <- .compare_build(
+    musica, genome_build, sample_type, cosmic_modality, cosmic_version
+  )
   catalogue <- .select_cosmic_catalogue(
-    sample_type, cosmic_modality, build, cosmic_version, hint
+    sample_type, cosmic_modality, build, cosmic_version
   )
   message(catalogue$message)
   cosmic_title <- paste0("COSMIC Signatures (v", catalogue$version, ")")
@@ -422,16 +418,19 @@ compare_cosmic_v3 <- function(musica, model_id, sample_type, modality = "SBS96",
 # The catalogue build ("GRCh37" or "GRCh38") for compare_cosmic_v3()
 # (#299): genome_build, or when it is NULL the build recorded for the
 # samples, or hg19 when none is recorded or the recorded build has no
-# catalogue. Unlike .resolve_build(), a given build that differs from the
-# recorded one only warns: comparing to a catalogue normalized to another
-# build is sometimes intended, as with v3.0, which is GRCh37 only. When
-# the catalogues for the sample type and modality don't differ by build
-# (Indel), the recorded build isn't used.
-.compare_build <- function(musica, genome_build, sample_type, modality) {
+# catalogue, or the one build of a version without a catalogue for the
+# recorded build (v3.0 SBS and DBS, which are GRCh37 only). Unlike
+# .resolve_build(), a given build that differs from the recorded one only
+# warns: comparing to a catalogue normalized to another build is sometimes
+# intended. When the catalogues for the sample type and modality don't
+# differ by build (Indel), the recorded build isn't used.
+.compare_build <- function(musica, genome_build, sample_type, modality,
+                           version) {
   catalogues <- .cosmic_catalogues()
-  by_build <- any(!is.na(catalogues$build[
-    catalogues$sample_type == sample_type & catalogues$modality == modality
-  ]))
+  offered <- catalogues[
+    catalogues$sample_type == sample_type & catalogues$modality == modality,
+  ]
+  by_build <- any(!is.na(offered$build))
   if (!by_build) {
     return(.cosmic_build(if (is.null(genome_build)) "hg19" else genome_build))
   }
@@ -464,7 +463,19 @@ compare_cosmic_v3 <- function(musica, model_id, sample_type, modality = "SBS96",
       )
       return("GRCh37")
     }
-    return(.cosmic_build(builds))
+    build <- .cosmic_build(builds)
+    if (version != "latest") {
+      only <- unique(offered$build[offered$version == version])
+      if (length(only) == 1 && !is.na(only) && only != build) {
+        message(
+          "COSMIC v", version, " ", modality, " ", sample_type,
+          " signatures are for ", only, " only, so the samples, recorded ",
+          "as ", builds, ", are compared to them."
+        )
+        return(only)
+      }
+    }
+    return(build)
   }
   build <- .cosmic_build(genome_build)
   given <- .genome_build(genome_build)
@@ -509,8 +520,7 @@ compare_cosmic_v3 <- function(musica, model_id, sample_type, modality = "SBS96",
 # Pick the catalogue for a sample type, modality, build and version. "latest"
 # is the newest version with a matching catalogue; there is no fallback to
 # another build or version.
-.select_cosmic_catalogue <- function(sample_type, modality, build, version,
-                                     hint = NULL) {
+.select_cosmic_catalogue <- function(sample_type, modality, build, version) {
   catalogues <- .cosmic_catalogues()
   offered <- catalogues[catalogues$sample_type == sample_type &
                           catalogues$modality == modality, ]
@@ -527,7 +537,7 @@ compare_cosmic_v3 <- function(musica, model_id, sample_type, modality = "SBS96",
     stop(
       "musicatk has no COSMIC ", requested, modality, " ", sample_type,
       " catalogue for ", build, ". Available for ", modality, " ",
-      sample_type, ": ", paste(available, collapse = ", "), hint
+      sample_type, ": ", paste(available, collapse = ", ")
     )
   }
   newest <- order(numeric_version(matches$version), decreasing = TRUE)[1]
