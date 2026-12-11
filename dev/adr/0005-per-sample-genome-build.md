@@ -77,6 +77,11 @@ entry per sample, named by sample.
   handling: functions that need one reference stop on them. Follow-up work:
   build-by-build annotation and table building, and a function that combines
   `musica` objects and their builds.
+- *Update 2026-12-11 (#301, 2.7.36):* build-by-build annotation and table
+  building is done. With their build argument left out, the four functions
+  that need a reference use each sample's own build when the samples are
+  on several; an argument for such samples still stops, and so do samples
+  with no build among several. The decision above is unchanged.
 
 ## Alternatives considered
 

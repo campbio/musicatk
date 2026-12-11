@@ -12,7 +12,8 @@ create_sbs192_table(musica, g, strand_type, overwrite = FALSE)
 
 \item{g}{A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 which genome reference the variants and their coordinates were derived
-from.}
+from, or \code{NULL} for the genome of each sample's recorded build (see
+\code{\link{build_standard_table}}).}
 
 \item{strand_type}{Transcript_Strand or Replication_Strand}
 

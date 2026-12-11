@@ -16,8 +16,12 @@ NULL
 #' @param g A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 #' which genome reference the variants and their coordinates were derived
 #' from. \code{NULL} (the default) uses \code{\link{select_genome}} of the
-#' build recorded for the samples (see \code{\link{genome_build}}). A
-#' BSgenome on another build than the recorded one gives an error.
+#' build recorded for the samples (see \code{\link{genome_build}}); samples
+#' recorded on several builds each use the genome of their own build. A
+#' BSgenome on another build than the recorded one gives an error, and so
+#' does any BSgenome for samples on several builds. Chromosome names that
+#' aren't in the genome, such as NCBI-style \code{"1"} against UCSC's
+#' \code{"chr1"}, are mapped to its naming style, with a message.
 #' @param flank_start Start of flank area to add, can be positive or negative
 #' @param flank_end End of flank area to add, can be positive or negative
 #' @param build_table Automatically build a table using the annotation and add
@@ -230,8 +234,10 @@ subset_variant_by_type <- function(tab, type) {
 #' \code{"19"} or \code{"GRCh37"}), \code{"hg38"} (also \code{"38"} or
 #' \code{"GRCh38"}), in any case, or a custom TxDb object. See
 #' \code{\link{supported_genomes}}. \code{NULL} (the default) uses the
-#' build recorded for the samples (see \code{\link{genome_build}}). A
-#' build, or a TxDb on a build, other than the recorded one gives an error.
+#' build recorded for the samples (see \code{\link{genome_build}}); samples
+#' recorded on several builds each use their own build. A build, or a TxDb
+#' on a build, other than the recorded one gives an error, and so does any
+#' build or TxDb for samples on several builds.
 #' @param build_table Automatically build a table from this annotation
 #' @details Each SBS in a gene gets \code{"T"} (transcribed) or \code{"U"}
 #' (untranscribed): the strand its pyrimidine (C or T) reference base is
@@ -316,9 +322,11 @@ annotate_transcript_strand <- function(musica, genome_build = NULL,
 #' \code{"lagging"} for the plus strand: \code{"lagging"} means the plus
 #' strand is the lagging-strand template, as in \code{\link{rep_range}}.
 #' \code{NULL} (the default) uses the build recorded for the samples (see
-#' \code{\link{genome_build}}). A build, or a GRanges whose
+#' \code{\link{genome_build}}); samples recorded on several builds each use
+#' their own build. A build, or a GRanges whose
 #' \code{GenomeInfoDb::genome()} is a build, other than the recorded one
-#' gives an error.
+#' gives an error, and so does any build or GRanges for samples on several
+#' builds.
 #' @param build_table Automatically build a table from this annotation
 #' @return None
 #' @details Each SBS gets the replication strand of its pyrimidine (C or T)

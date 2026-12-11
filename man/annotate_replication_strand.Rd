@@ -18,9 +18,11 @@ whose first metadata column labels each range \code{"leading"} or
 \code{"lagging"} for the plus strand: \code{"lagging"} means the plus
 strand is the lagging-strand template, as in \code{\link{rep_range}}.
 \code{NULL} (the default) uses the build recorded for the samples (see
-\code{\link{genome_build}}). A build, or a GRanges whose
+\code{\link{genome_build}}); samples recorded on several builds each use
+their own build. A build, or a GRanges whose
 \code{GenomeInfoDb::genome()} is a build, other than the recorded one
-gives an error.}
+gives an error, and so does any build or GRanges for samples on several
+builds.}
 
 \item{build_table}{Automatically build a table from this annotation}
 }

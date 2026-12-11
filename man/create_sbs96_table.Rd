@@ -11,7 +11,8 @@ create_sbs96_table(musica, g, overwrite = FALSE)
 
 \item{g}{A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 which genome reference the variants and their coordinates were derived
-from.}
+from, or \code{NULL} for the genome of each sample's recorded build (see
+\code{\link{build_standard_table}}).}
 
 \item{overwrite}{Overwrite existing count table}
 }

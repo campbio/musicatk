@@ -13,8 +13,10 @@ annotate_transcript_strand(musica, genome_build = NULL, build_table = TRUE)
 \code{"19"} or \code{"GRCh37"}), \code{"hg38"} (also \code{"38"} or
 \code{"GRCh38"}), in any case, or a custom TxDb object. See
 \code{\link{supported_genomes}}. \code{NULL} (the default) uses the
-build recorded for the samples (see \code{\link{genome_build}}). A
-build, or a TxDb on a build, other than the recorded one gives an error.}
+build recorded for the samples (see \code{\link{genome_build}}); samples
+recorded on several builds each use their own build. A build, or a TxDb
+on a build, other than the recorded one gives an error, and so does any
+build or TxDb for samples on several builds.}
 
 \item{build_table}{Automatically build a table from this annotation}
 }

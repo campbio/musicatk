@@ -447,8 +447,12 @@ rc <- function(dna) {
 #' @param g A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 #' which genome reference the variants and their coordinates were derived
 #' from. \code{NULL} (the default) uses \code{\link{select_genome}} of the
-#' build recorded for the samples (see \code{\link{genome_build}}). A
-#' BSgenome on another build than the recorded one gives an error. Not used
+#' build recorded for the samples (see \code{\link{genome_build}}); samples
+#' recorded on several builds each use the genome of their own build. A
+#' BSgenome on another build than the recorded one gives an error, and so
+#' does any BSgenome for samples on several builds. Chromosome names that
+#' aren't in the genome, such as NCBI-style \code{"1"} against UCSC's
+#' \code{"chr1"}, are mapped to its naming style, with a message. Not used
 #' for DBS78 tables.
 #' @param modality Modality of table to build. One of \code{"SBS96"},
 #' \code{"SBS192"}, \code{"DBS"}, or \code{"Indel"}.
