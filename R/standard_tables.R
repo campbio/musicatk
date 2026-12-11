@@ -3,7 +3,8 @@
 #' @param musica A \code{\linkS4class{musica}} object.
 #' @param g A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 #' which genome reference the variants and their coordinates were derived
-#' from.
+#' from, or \code{NULL} for the genome of each sample's recorded build (see
+#' \code{\link{build_standard_table}}).
 #' @param overwrite Overwrite existing count table
 #' @return Returns the created SBS96 count table object
 #' @keywords internal
@@ -13,13 +14,9 @@ create_sbs96_table <- function(musica, g, overwrite = FALSE) {
   alt <- as.character(dat$alt)
   mut_type <- paste(ref, ">", alt, sep = "")
 
-  # Mutation Context
-  context <- BSgenome::getSeq(
-    x = g, names = as.character(dat$chr),
-    start = dat$start - 1,
-    end = dat$end + 1,
-    as.character = TRUE
-  )
+  # Mutation Context, from the genome of each sample's build
+  groups <- .genome_groups(musica, dat, g)
+  context <- .group_seq(groups, dat$start - 1, dat$end + 1)
 
   final_mut_type <- rep(NA, length(ref))
   final_mut_context <- rep(NA, length(ref))
@@ -139,7 +136,8 @@ create_sbs96_table <- function(musica, g, overwrite = FALSE) {
 #' @param musica Input samples
 #' @param g A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 #' which genome reference the variants and their coordinates were derived
-#' from.
+#' from, or \code{NULL} for the genome of each sample's recorded build (see
+#' \code{\link{build_standard_table}}).
 #' @param strand_type Transcript_Strand or Replication_Strand
 #' @param overwrite Overwrite existing count table
 #' @return Returns the created SBS192 count table object built using either
@@ -157,15 +155,12 @@ create_sbs192_table <- function(musica, g, strand_type, overwrite = FALSE) {
     )
   }
 
-  chr <- dat$chr
+  # The flanking bases, from the genome of each sample's build
+  groups <- .genome_groups(musica, dat, g)
   range_start <- dat$start
   range_end <- dat$end
-  lflank <- VariantAnnotation::getSeq(g, chr, range_start - 1, range_start - 1,
-    as.character = TRUE
-  )
-  rflank <- VariantAnnotation::getSeq(g, chr, range_end + 1, range_end + 1,
-    as.character = TRUE
-  )
+  lflank <- .group_seq(groups, range_start - 1, range_start - 1)
+  rflank <- .group_seq(groups, range_end + 1, range_end + 1)
   ref_context <- paste(lflank, dat$ref, rflank, sep = "")
 
   final_mut_type <- rep(NA, nrow(dat))
@@ -508,7 +503,9 @@ build_standard_table <- function(musica, g = NULL, modality,
 
   if (modality %in% c("SNV96", "SNV", "96", "SBS", "SBS96")) {
     message("Building count table 'SBS96' from SBS with the SBS96 schema")
-    g <- .resolve_genome(musica, g)
+    # Check g against the recorded builds before the table name. The
+    # builders read the genome of each build for the variants they count.
+    .check_genome_groups(musica, g)
     .table_exists_warning(musica, "SBS96", overwrite)
     tab <- create_sbs96_table(musica, g, overwrite)
   } else if (modality %in% c("SBS192", "192")) {
@@ -518,7 +515,8 @@ build_standard_table <- function(musica, g = NULL, modality,
       "Building count table '", name, "' from SBS and ", strand_type,
       " with the SBS192 schema"
     )
-    g <- .resolve_genome(musica, g)
+    # Check g first, as for SBS96
+    .check_genome_groups(musica, g)
     .table_exists_warning(musica, name, overwrite)
     tab <- create_sbs192_table(musica, g, strand_type, overwrite)
   } else if (modality %in% c("DBS78", "DBS", "doublet")) {
@@ -530,7 +528,8 @@ build_standard_table <- function(musica, g = NULL, modality,
     "Indel"
   )) {
     message("Building count table 'IND83' from INDELs with the IND83 schema")
-    g <- .resolve_genome(musica, g)
+    # Check g first, as for SBS96
+    .check_genome_groups(musica, g)
     .table_exists_warning(musica, "IND83", overwrite)
     tab <- create_ind83_table(musica, g, overwrite, verbose)
   } else {
@@ -592,7 +591,7 @@ create_ind83_table <- function(musica, g, overwrite = FALSE,
   motifs <- .ind83_motifs()
   # Count every sample in sample_names() order, matched by name, and every
   # motif, whichever indel classes are present
-  labels <- .classify_indels(indels, g)
+  labels <- .classify_indels(indels, .genome_groups(musica, indels, g))
   .warn_unmatched_motifs(labels, motifs, "IND83",
     hint = "Their inserted or deleted bases may include N."
   )
@@ -722,9 +721,10 @@ create_ind83_table <- function(musica, g, overwrite = FALSE,
   }
 }
 
-# The ID83 motif of each indel in 'indels'. Deletions span 'start' to the
-# last deleted base; insertions follow the base at 'start'.
-.classify_indels <- function(indels, g) {
+# The ID83 motif of each indel in 'indels', read from the genomes of
+# 'groups' (see .genome_groups()). Deletions span 'start' to the last
+# deleted base; insertions follow the base at 'start'.
+.classify_indels <- function(indels, groups) {
   ins <- indels$Variant_Type == "INS"
   unit <- ifelse(ins, indels$alt, indels$ref)
   len <- nchar(unit)
@@ -735,32 +735,23 @@ create_ind83_table <- function(musica, g, overwrite = FALSE,
   left_end <- ifelse(ins, indels$start, indels$start - 1L)
   right_start <- ifelse(ins, indels$start + 1L, indels$start + len)
   # Flanks stop at the chromosome ends; a flank wholly outside is empty
-  chr <- as.character(indels$chr)
-  chr_length <- GenomeInfoDb::seqlengths(g)[chr]
-  if (anyNA(chr_length)) {
-    stop(
-      "Indels are on chromosomes not found in 'g': ",
-      paste(unique(chr[is.na(chr_length)]), collapse = ", "),
-      ". Check that 'g' is the genome the variants were called on."
-    )
+  chr_length <- integer(nrow(indels))
+  for (group in groups) {
+    chr_length[group$rows] <- GenomeInfoDb::seqlengths(group$g)[group$chr]
   }
   left_start <- pmax(left_end - width + 1L, 1L)
   right_end <- pmin(right_start + width - 1L, chr_length)
   has_left <- left_end >= 1L
   has_right <- right_start <= chr_length
   lflank <- rflank <- character(nrow(indels))
-  if (any(has_left)) {
-    lflank[has_left] <- VariantAnnotation::getSeq(g, chr[has_left],
-      left_start[has_left], left_end[has_left],
-      as.character = TRUE
-    )
-  }
-  if (any(has_right)) {
-    rflank[has_right] <- VariantAnnotation::getSeq(g, chr[has_right],
-      right_start[has_right], right_end[has_right],
-      as.character = TRUE
-    )
-  }
+  left <- which(has_left)
+  lflank[left] <- .group_seq(
+    .subset_groups(groups, left), left_start[left], left_end[left]
+  )
+  right <- which(has_right)
+  rflank[right] <- .group_seq(
+    .subset_groups(groups, right), right_start[right], right_end[right]
+  )
 
   # Bin each indel as if it were left-aligned, so an indel gets the same
   # bin wherever it is written along a repeat or a microhomology (#235)

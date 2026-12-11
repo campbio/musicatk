@@ -155,24 +155,17 @@ supported_genomes <- function(strand_type = NULL) {
 }
 
 # The value to use for a build argument of a function that needs one
-# reference ('arg', named 'arg_name'): the argument, checked against the
-# build recorded for the samples, or the recorded build when it is NULL.
-# Stops when the samples are on several builds, when the argument is NULL
-# and no build is recorded, or when the argument's build differs from the
-# recorded one (ADR 0005). Builds are compared only when both are builds
-# .genome_build() knows: other names, such as "mm39" and "GRCm39", can't be
-# told apart from different builds.
+# reference ('arg', named 'arg_name'), when the samples are on at most one
+# build (see .build_groups() for several): the argument, checked against
+# the build recorded for the samples, or the recorded build when it is
+# NULL. Stops when the argument is NULL and no build is recorded, or when
+# the argument's build differs from the recorded one (ADR 0005). Builds
+# are compared only when both are builds .genome_build() knows: other
+# names, such as "mm39" and "GRCm39", can't be told apart from different
+# builds.
 .resolve_build <- function(musica, arg, arg_name) {
   stored <- .stored_builds(musica)
   builds <- unique(stored[!is.na(stored)])
-  if (length(builds) > 1) {
-    stop(
-      "The samples are on several genome builds (",
-      paste(sort(builds), collapse = ", "), "), as genome_build(musica) ",
-      "shows. Subset the musica object to the samples of one build first.",
-      call. = FALSE
-    )
-  }
   if (is.null(arg)) {
     if (length(builds) == 0) {
       stop(
@@ -200,6 +193,71 @@ supported_genomes <- function(strand_type = NULL) {
   arg
 }
 
+# The reference to use for each variant row of a function that needs one
+# per build ('arg', named 'arg_name'; #301). 'samples' holds the sample of
+# each row. Returns a list of groups, list(ref, rows): the reference, or
+# the build to take it from, and the rows (indices into samples) it is for.
+# When the samples are on at most one build, this is one group of all
+# rows, with ref from .resolve_build(). When they are on several, it is one
+# group per build that has rows, in build order, with the build as ref;
+# then an argument, or samples with no recorded build, stop.
+.build_groups <- function(musica, samples, arg, arg_name) {
+  samples <- as.character(samples)
+  stored <- .stored_builds(musica)
+  builds <- sort(unique(stored[!is.na(stored)]))
+  if (length(builds) <= 1) {
+    ref <- .resolve_build(musica, arg, arg_name)
+    return(list(list(ref = ref, rows = seq_along(samples))))
+  }
+  listed <- paste(builds, collapse = ", ")
+  if (!is.null(arg)) {
+    stop(
+      "The samples are on several genome builds (", listed, "), as ",
+      "genome_build(musica) shows, so one '", arg_name, "' can't be used ",
+      "for all of them. Leave out '", arg_name, "' to use the recorded ",
+      "build of each sample, or subset the musica object to the samples of ",
+      "one build.",
+      call. = FALSE
+    )
+  }
+  unknown <- names(stored)[is.na(stored)]
+  if (length(unknown) > 0) {
+    stop(
+      length(unknown), ngettext(
+        length(unknown), " sample has", " samples have"
+      ), " no recorded genome build (", .some_names(unknown), "), and ",
+      "the others are on several builds (", listed, "), so the build to ",
+      "use for them isn't known. Record the build of every sample with ",
+      "genome_build(musica) <- c(...), one per sample, or subset the ",
+      "musica object to the samples with a build.",
+      call. = FALSE
+    )
+  }
+  row_builds <- stored[samples]
+  groups <- lapply(builds, function(build) {
+    list(ref = build, rows = which(row_builds == build))
+  })
+  .groups_with_rows(groups)
+}
+
+# The groups (see .build_groups()) that have rows. With several builds,
+# one group per build, a build's samples may have none of the variants a
+# function uses. With one group it is kept, so the function's error for
+# no variants is unchanged.
+.groups_with_rows <- function(groups) {
+  if (length(groups) == 1) {
+    return(groups)
+  }
+  has_rows <- vapply(groups, function(x) length(x$rows) > 0, logical(1))
+  groups[has_rows]
+}
+
+# Up to three of the strings in x, quoted, with "..." when there are more
+.some_names <- function(x) {
+  shown <- paste0("\"", utils::head(x, 3), "\"", collapse = ", ")
+  if (length(x) > 3) paste0(shown, ", ...") else shown
+}
+
 # Stop unless g, the BSgenome argument of build_standard_table() and
 # add_flank_to_variants(), is NULL or a BSgenome. 'hint' names the next
 # argument, which a call written for the old argument order may have
@@ -215,32 +273,82 @@ supported_genomes <- function(strand_type = NULL) {
   invisible(TRUE)
 }
 
-# The BSgenome to use for g (see .resolve_build()). When g is NULL, this is
-# select_genome() of the recorded build, and some of the variants'
-# chromosome names must be in it. None are when the musica object was
-# created with a BSgenome in another naming style, such as NCBI's "1" for
-# UCSC's "chr1".
-.resolve_genome <- function(musica, g) {
-  if (!is.null(g)) {
-    return(.resolve_build(musica, g, "g"))
-  }
-  build <- .resolve_build(musica, g, "g")
-  g <- select_genome(build)
-  chr <- unique(as.character(variants(musica)$chr))
-  if (length(chr) > 0 && !any(chr %in% GenomeInfoDb::seqnames(g))) {
-    examples <- function(x) {
-      paste0("\"", utils::head(x, 2), "\"", collapse = ", ")
+# The BSgenome to use for each of the rows of 'dat', variants of musica,
+# for g, the argument of build_standard_table() and
+# add_flank_to_variants(): a list of groups, list(g, rows, chr), as
+# .build_groups() gives them. When g is NULL, each group's BSgenome is
+# select_genome() of its build. chr holds the chromosome names of the rows,
+# mapped to the BSgenome's naming style where they aren't in it (#300),
+# such as NCBI's "1" to UCSC's "chr1". Stops, naming them, when some names
+# are still not in it.
+.genome_groups <- function(musica, dat, g) {
+  groups <- .build_groups(musica, dat$sample, g, "g")
+  chr <- as.character(dat$chr)
+  lapply(groups, function(group) {
+    if (methods::is(group$ref, "BSgenome")) {
+      genome <- group$ref
+      genome_name <- "'g'"
+    } else {
+      genome <- select_genome(group$ref)
+      genome_name <- paste0("select_genome(\"", group$ref, "\")")
     }
-    stop(
-      "None of the variants' chromosome names (for example ",
-      examples(chr), ") are in select_genome(\"", build, "\") (for ",
-      "example ", examples(GenomeInfoDb::seqnames(g)), "): their naming ",
-      "style differs. Pass the BSgenome the musica object was created with ",
-      "as 'g'.",
-      call. = FALSE
-    )
+    seqnames <- GenomeInfoDb::seqnames(genome)
+    group_chr <- chr[group$rows]
+    if (length(group_chr) > 0) {
+      group_chr <- .match_seqlevels(group_chr, seqnames, genome_name)
+    }
+    missing <- setdiff(unique(group_chr), seqnames)
+    if (length(missing) > 0) {
+      stop(
+        "Some of the variants' chromosome names (", .some_names(missing),
+        ") are not in ", genome_name, ", even after mapping them to its ",
+        "naming style. Pass the BSgenome the musica object was created ",
+        "with as 'g'.",
+        call. = FALSE
+      )
+    }
+    list(g = genome, rows = group$rows, chr = group_chr)
+  })
+}
+
+# Stop as .genome_groups() would for g before any sequence is read: when g
+# doesn't fit the recorded builds, or a build has no BSgenome to select
+.check_genome_groups <- function(musica, g) {
+  groups <- .build_groups(musica, sample_names(musica), g, "g")
+  for (group in groups) {
+    if (!methods::is(group$ref, "BSgenome")) {
+      select_genome(group$ref)
+    }
   }
-  g
+  invisible(TRUE)
+}
+
+# The groups of .genome_groups() for the rows 'keep' only (indices into the
+# rows they were made for), numbered as positions in 'keep'. Works on the
+# groups of .build_groups() too, which have no chr.
+.subset_groups <- function(groups, keep) {
+  lapply(groups, function(group) {
+    hit <- group$rows %in% keep
+    group$chr <- group$chr[hit]
+    group$rows <- match(group$rows[hit], keep)
+    group
+  })
+}
+
+# The sequence from 'start' to 'end' of each row, read from the BSgenome of
+# its group (see .genome_groups()), in row order
+.group_seq <- function(groups, start, end) {
+  seqs <- character(length(start))
+  for (group in groups) {
+    rows <- group$rows
+    if (length(rows) > 0) {
+      seqs[rows] <- VariantAnnotation::getSeq(group$g, group$chr,
+        start[rows], end[rows],
+        as.character = TRUE
+      )
+    }
+  }
+  seqs
 }
 
 #' Extract variants from mutliple objects

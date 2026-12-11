@@ -267,20 +267,152 @@ test_that("a build name that isn't a known build isn't a mismatch", {
   )
 })
 
-test_that("samples on several builds stop the functions that need one", {
+test_that("a build argument on samples on several builds stops (#301)", {
   m <- with_builds(musica_sbs96_tiny, c("hg19", "hg38"))
   mixed <- "The samples are on several genome builds \\(hg19, hg38\\)"
-  expect_error(build_standard_table(m, modality = "SBS96"), regexp = mixed)
   expect_error(
     build_standard_table(m, select_genome("hg38"), "SBS96"),
     regexp = mixed
   )
   expect_error(
-    add_flank_to_variants(m, flank_start = 1, flank_end = 2),
+    add_flank_to_variants(m, select_genome("hg38"), 1, 2),
     regexp = mixed
   )
-  expect_error(annotate_transcript_strand(m), regexp = mixed)
+  expect_error(annotate_transcript_strand(m, "hg38"), regexp = mixed)
   expect_error(annotate_replication_strand(m, "hg38"), regexp = mixed)
+  # The message says to leave the argument out
+  expect_error(
+    annotate_replication_strand(m, "hg38"),
+    regexp = "Leave out 'rep_range'"
+  )
+  expect_identical(variants(m), variants(musica_sbs96_tiny))
+})
+
+# The samples of x, one at a time, each with its build from 'builds' and
+# without count tables
+one_sample <- function(x, builds) {
+  samples <- sample_names(x)
+  lapply(seq_along(samples), function(i) {
+    with_builds(.subset_musica_samples(x, samples[i]), builds[i])
+  })
+}
+
+test_that("tables of samples on several builds use each build (#301)", {
+  builds <- c("hg19", "hg38")
+  mixed <- with_builds(musica_sbs96_tiny, builds)
+  # Variants read on another build than their own can give unmatched
+  # motifs; the same ones for the mixed object and the single samples
+  suppressWarnings(build_standard_table(mixed, modality = "SBS96"))
+  counts <- get_count_table(tables(mixed)$SBS96)
+  expect_identical(colnames(counts), sample_names(mixed))
+  singles <- one_sample(musica_sbs96_tiny, builds)
+  for (i in seq_along(singles)) {
+    one <- singles[[i]]
+    suppressWarnings(build_standard_table(one, modality = "SBS96"))
+    expect_identical(
+      counts[, i, drop = FALSE],
+      get_count_table(tables(one)$SBS96)
+    )
+  }
+  # The hg19 sample isn't counted on hg38
+  hg38 <- with_builds(musica_sbs96_tiny, "hg38")
+  build_standard_table(hg38, modality = "SBS96")
+  expect_false(identical(counts[, 1], get_count_table(tables(hg38)$SBS96)[, 1]))
+})
+
+test_that("strand annotation and SBS192 of samples on several builds (#301)", {
+  builds <- c("hg19", "hg38")
+  mixed <- with_builds(musica_sbs96_tiny, builds)
+  annotate_transcript_strand(mixed, build_table = FALSE)
+  annotate_replication_strand(mixed, build_table = FALSE)
+  suppressWarnings(build_standard_table(mixed,
+    modality = "SBS192",
+    strand_type = "Replication_Strand"
+  ))
+  counts <- get_count_table(tables(mixed)$SBS192_Rep)
+  expect_identical(colnames(counts), sample_names(mixed))
+  samples <- as.character(variants(mixed)$sample)
+  singles <- one_sample(musica_sbs96_tiny, builds)
+  for (i in seq_along(singles)) {
+    one <- singles[[i]]
+    annotate_transcript_strand(one, build_table = FALSE)
+    annotate_replication_strand(one, build_table = FALSE)
+    suppressWarnings(build_standard_table(one,
+      modality = "SBS192",
+      strand_type = "Replication_Strand"
+    ))
+    rows <- samples == sample_names(one)
+    for (column in c("Transcript_Strand", "Replication_Strand")) {
+      expect_identical(
+        variants(mixed)[[column]][rows],
+        variants(one)[[column]]
+      )
+    }
+    expect_identical(
+      counts[, i, drop = FALSE],
+      get_count_table(tables(one)$SBS192_Rep)
+    )
+  }
+  # The hg19 sample isn't annotated on hg38
+  hg38 <- with_builds(musica_sbs96_tiny, "hg38")
+  annotate_transcript_strand(hg38, build_table = FALSE)
+  expect_false(identical(
+    variants(mixed)$Transcript_Strand,
+    variants(hg38)$Transcript_Strand
+  ))
+})
+
+test_that("IND83 tables of samples on several builds use each build (#301)", {
+  # Sample 3 has indels past the ends of the hg19 chromosomes
+  builds <- c("hg19", "hg38", "hg38", "hg19", "hg38")
+  mixed <- with_builds(indel_musica, builds)
+  suppressWarnings(build_standard_table(mixed, modality = "IND83"))
+  counts <- get_count_table(tables(mixed)$IND83)
+  expect_identical(colnames(counts), sample_names(mixed))
+  singles <- one_sample(indel_musica, builds)
+  for (i in seq_along(singles)) {
+    one <- singles[[i]]
+    suppressWarnings(build_standard_table(one, modality = "IND83"))
+    expect_identical(
+      counts[, i, drop = FALSE],
+      get_count_table(tables(one)$IND83)
+    )
+  }
+})
+
+test_that("add_flank_to_variants on samples on several builds (#301)", {
+  builds <- c("hg19", "hg38")
+  mixed <- with_builds(musica_sbs96_tiny, builds)
+  add_flank_to_variants(mixed, flank_start = 1, flank_end = 2,
+                        build_table = FALSE)
+  samples <- as.character(variants(mixed)$sample)
+  for (one in one_sample(musica_sbs96_tiny, builds)) {
+    add_flank_to_variants(one, flank_start = 1, flank_end = 2,
+                          build_table = FALSE)
+    expect_identical(
+      variants(mixed)$rflank_1_to_2[samples == sample_names(one)],
+      variants(one)$rflank_1_to_2
+    )
+  }
+})
+
+test_that("samples with no build among several builds stop (#301)", {
+  m <- with_builds(indel_musica, c("hg19", "hg38", NA, NA, "hg38"))
+  none <- paste0(
+    "2 samples have no recorded genome build.*",
+    sample_names(indel_musica)[3], ".*genome_build\\(musica\\) <-"
+  )
+  expect_error(build_standard_table(m, modality = "IND83"), regexp = none)
+  expect_error(
+    add_flank_to_variants(m, flank_start = 1, flank_end = 2),
+    regexp = none
+  )
+  expect_error(annotate_transcript_strand(m), regexp = none)
+  expect_error(annotate_replication_strand(m), regexp = none)
+
+  # With one build, samples without one use it, as before
+  m <- with_builds(indel_musica, c("hg38", NA, NA, NA, NA))
+  expect_no_error(build_standard_table(m, modality = "IND83"))
 })
 
 test_that("no recorded build and no argument stops", {
@@ -324,11 +456,70 @@ test_that("g must be a BSgenome or NULL", {
   )
 })
 
-test_that("the default genome stops when chromosome naming styles differ", {
-  m <- with_builds(musica_sbs96_tiny, "hg38")
-  v <- variants(m)
-  v$chr <- sub("^chr", "", v$chr)
-  variants(m) <- v
+# x with its chromosome names changed by 'rename', a function of the names
+renamed <- function(x, rename) {
+  v <- variants(x)
+  v$chr <- rename(as.character(v$chr))
+  variants(x) <- v
+  x
+}
+
+ncbi_style <- function(chr) sub("^chr", "", chr)
+
+test_that("the default genome maps chromosome naming styles (#300)", {
+  ucsc <- with_builds(musica_sbs96_tiny, "hg38")
+  ncbi <- renamed(ucsc, ncbi_style)
+  mapped <- "Mapped [0-9]+ chromosome names? to the naming style of"
+  expect_message(build_standard_table(ncbi, modality = "SBS96"), mapped)
+  build_standard_table(ucsc, modality = "SBS96")
+  expect_identical(tables(ncbi), tables(ucsc))
+
+  for (strand in c("Transcript_Strand", "Replication_Strand")) {
+    ucsc <- with_builds(musica_sbs96_tiny, "hg38")
+    ncbi <- renamed(ucsc, ncbi_style)
+    if (strand == "Transcript_Strand") {
+      annotate_transcript_strand(ucsc, build_table = FALSE)
+      annotate_transcript_strand(ncbi, build_table = FALSE)
+    } else {
+      annotate_replication_strand(ucsc, build_table = FALSE)
+      annotate_replication_strand(ncbi, build_table = FALSE)
+    }
+    build_standard_table(ucsc, modality = "SBS192", strand_type = strand)
+    expect_message(
+      build_standard_table(ncbi, modality = "SBS192", strand_type = strand),
+      mapped
+    )
+    expect_identical(tables(ncbi), tables(ucsc))
+  }
+
+  ucsc <- with_builds(musica_sbs96_tiny, "hg38")
+  ncbi <- renamed(ucsc, ncbi_style)
+  add_flank_to_variants(ucsc, flank_start = 1, flank_end = 2)
+  expect_message(
+    add_flank_to_variants(ncbi, flank_start = 1, flank_end = 2),
+    mapped
+  )
+  expect_identical(variants(ncbi)$rflank_1_to_2, variants(ucsc)$rflank_1_to_2)
+  expect_identical(tables(ncbi), tables(ucsc))
+  # The variants keep their names
+  expect_identical(
+    as.character(variants(ncbi)$chr),
+    ncbi_style(as.character(variants(ucsc)$chr))
+  )
+
+  ucsc <- with_builds(indel_musica, "hg38")
+  ncbi <- renamed(ucsc, ncbi_style)
+  build_standard_table(ucsc, modality = "IND83")
+  expect_message(build_standard_table(ncbi, modality = "IND83"), "Mapped")
+  expect_identical(tables(ncbi), tables(ucsc))
+})
+
+test_that("chromosome names that can't be mapped still stop (#300)", {
+  # None of them
+  m <- renamed(
+    with_builds(musica_sbs96_tiny, "hg38"),
+    function(chr) paste0("contig_", chr)
+  )
   style <- "naming style"
   expect_error(build_standard_table(m, modality = "SBS96"), regexp = style)
   expect_error(
@@ -336,16 +527,22 @@ test_that("the default genome stops when chromosome naming styles differ", {
     regexp = style
   )
 
-  # Only when none of them are in the genome
-  m <- with_builds(musica_sbs96_tiny, "hg38")
-  v <- variants(m)
-  v$chr[1] <- "1"
-  variants(m) <- v
-  error <- tryCatch(
-    build_standard_table(m, modality = "SBS96"),
-    error = function(e) e
+  # Some of them: mitochondrial names are never mapped
+  m <- renamed(
+    with_builds(musica_sbs96_tiny, "hg38"),
+    function(chr) replace(chr, 1, "MT")
   )
-  expect_false(grepl(style, conditionMessage(error)))
+  missing <- "\"MT\".*not in select_genome\\(\"hg38\"\\).*as 'g'"
+  expect_error(build_standard_table(m, modality = "SBS96"), regexp = missing)
+  expect_error(
+    add_flank_to_variants(m, flank_start = 1, flank_end = 2),
+    regexp = missing
+  )
+  m <- renamed(
+    with_builds(indel_musica, "hg38"),
+    function(chr) replace(chr, 1, "MT")
+  )
+  expect_error(build_standard_table(m, modality = "IND83"), regexp = missing)
 })
 
 test_that("objects saved without the genome_build slot still work", {
