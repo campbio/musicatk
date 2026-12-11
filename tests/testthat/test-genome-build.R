@@ -321,7 +321,8 @@ test_that("tables of samples on several builds use each build (#301)", {
 })
 
 test_that("strand annotation and SBS192 of samples on several builds (#301)", {
-  builds <- c("hg19", "hg38")
+  # Not in build order, so the rows of the second build come first
+  builds <- c("hg38", "hg19")
   mixed <- with_builds(musica_sbs96_tiny, builds)
   annotate_transcript_strand(mixed, build_table = FALSE)
   annotate_replication_strand(mixed, build_table = FALSE)
@@ -381,7 +382,8 @@ test_that("IND83 tables of samples on several builds use each build (#301)", {
 })
 
 test_that("add_flank_to_variants on samples on several builds (#301)", {
-  builds <- c("hg19", "hg38")
+  # Not in build order, so the rows of the second build come first
+  builds <- c("hg38", "hg19")
   mixed <- with_builds(musica_sbs96_tiny, builds)
   add_flank_to_variants(mixed, flank_start = 1, flank_end = 2,
                         build_table = FALSE)

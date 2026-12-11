@@ -46,6 +46,9 @@ add_flank_to_variants <- function(musica, g = NULL, flank_start, flank_end,
     "flank_start is the third argument: name it, for example",
     "flank_start = 1."
   ))
+  dat <- variants(musica)
+  # The genome of each sample's build
+  groups <- .genome_groups(musica, dat, g)
   stopifnot(sign(flank_start) == sign(flank_end), flank_start < flank_end)
 
   direction <- ifelse(sign(flank_start) == 1, "r", "l")
@@ -56,9 +59,6 @@ add_flank_to_variants <- function(musica, g = NULL, flank_start, flank_end,
     sep = ""
   )
 
-  dat <- variants(musica)
-  # The genome of each sample's build
-  groups <- .genome_groups(musica, dat, g)
   mut_type <- paste(dat$ref, ">", dat$alt, sep = "")
 
   if (sign(flank_start) == 1) {
@@ -268,6 +268,11 @@ annotate_transcript_strand <- function(musica, genome_build = NULL,
   dat <- variants(musica)
   # The genes of each sample's build, for its SBS
   groups <- .build_groups(musica, dat$sample, genome_build, "genome_build")
+  # Loaded first, so a build without a TxDb stops before the variants are
+  # checked
+  for (i in seq_along(groups)) {
+    groups[[i]]$genes <- .strand_genes(groups[[i]]$ref)
+  }
   sbs_index <- which(dat$Variant_Type == "SBS")
   sbs <- subset_variant_by_type(dat, "SBS")
   groups <- .subset_groups(groups, sbs_index)
@@ -275,7 +280,7 @@ annotate_transcript_strand <- function(musica, genome_build = NULL,
   for (group in .groups_with_rows(groups)) {
     rows <- group$rows
     transcribed_variants[sbs_index[rows]] <- .gene_strand(
-      sbs[rows, ], .strand_genes(group$ref)
+      sbs[rows, ], group$genes
     )
   }
 
@@ -358,6 +363,11 @@ annotate_replication_strand <- function(musica, rep_range = NULL,
   dat <- variants(musica)
   # The replication strand data of each sample's build, for its SBS
   groups <- .build_groups(musica, dat$sample, rep_range, "rep_range")
+  # Selected first, so a build without data stops before the variants are
+  # checked
+  for (i in seq_along(groups)) {
+    groups[[i]]$ranges <- .select_rep_range(groups[[i]]$ref)
+  }
   sbs_index <- which(dat$Variant_Type == "SBS")
   sbs <- subset_variant_by_type(dat, "SBS")
   groups <- .subset_groups(groups, sbs_index)
@@ -365,7 +375,7 @@ annotate_replication_strand <- function(musica, rep_range = NULL,
   for (group in .groups_with_rows(groups)) {
     rows <- group$rows
     repl_variants[sbs_index[rows]] <- .range_label(
-      sbs[rows, ], .select_rep_range(group$ref), "rep_range"
+      sbs[rows, ], group$ranges, "rep_range"
     )
   }
   # rep_range labels the plus strand. SBS192 counts each SBS on the strand

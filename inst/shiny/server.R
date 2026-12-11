@@ -1278,7 +1278,6 @@ server <- function(input, output, session) {
       strand_type <- choice$strand_type
       # NULL for the recorded builds
       build <- build_argument(input$table_genome_list)
-      genome <- if (is.null(build)) NULL else select_genome(build)
       # Warnings, such as variants whose motifs weren't counted, are shown
       # as notifications. Overwriting isn't, as the user confirmed it.
       tryCatch({
@@ -1291,6 +1290,7 @@ server <- function(input, output, session) {
             annotate_replication_strand(vals$musica, build,
                                         build_table = FALSE)
           }
+          genome <- if (is.null(build)) NULL else select_genome(build)
           build_standard_table(vals$musica, genome,
                                modality = table_name,
                                strand_type = strand_type,

@@ -325,7 +325,8 @@ supported_genomes <- function(strand_type = NULL) {
 
 # The groups of .genome_groups() for the rows 'keep' only (indices into the
 # rows they were made for), numbered as positions in 'keep'. Works on the
-# groups of .build_groups() too, which have no chr.
+# groups of .build_groups() too, which have no chr, and keeps other
+# elements.
 .subset_groups <- function(groups, keep) {
   lapply(groups, function(group) {
     hit <- group$rows %in% keep
