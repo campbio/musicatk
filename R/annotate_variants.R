@@ -467,7 +467,9 @@ annotate_replication_strand <- function(musica, rep_range = NULL,
 # Return the chromosome names chr, with names that aren't in the reference
 # mapped to its naming style where GenomeInfoDb can ("1" to "chr1"), so
 # they overlap its ranges. Stop if none of them match the reference.
-.match_seqlevels <- function(chr, ref_seqlevels, ref_name) {
+# 'purpose' says in the message what the mapped names are for.
+.match_seqlevels <- function(chr, ref_seqlevels, ref_name,
+                             purpose = "to find overlaps") {
   chr <- as.character(chr)
   unmatched <- setdiff(unique(chr), ref_seqlevels)
   styles <- .seqlevels_styles(ref_seqlevels)
@@ -483,7 +485,7 @@ annotate_replication_strand <- function(musica, rep_range = NULL,
       "Mapped ", length(mapped), " chromosome ",
       ngettext(length(mapped), "name", "names"), " to the naming style of ",
       ref_name, " (for example \"", names(mapped)[1], "\" to \"",
-      mapped[1], "\") to find overlaps. The variants keep their names."
+      mapped[1], "\") ", purpose, ". The variants keep their names."
     )
     hit <- chr %in% names(mapped)
     chr[hit] <- mapped[chr[hit]]

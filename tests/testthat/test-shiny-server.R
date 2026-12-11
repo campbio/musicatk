@@ -893,8 +893,17 @@ test_that("Build Tables builds tables for several builds (#301)", {
     session$setInputs(add_table = 1)
     expect_false(session$isClosed())
     expect_true("SBS192_Trans" %in% names(tables(vals$musica)))
+    # One genome for samples on several builds says to choose the
+    # recorded builds, before Create Table
+    session$setInputs(table_genome_list = "hg38")
+    hint <- paste0("The samples of this musica object are on several ",
+                   "builds (hg19, hg38). Choose Recorded builds, so each ",
+                   "sample uses its own.")
+    expect_identical(output$table_genome_warning, hint)
+    session$setInputs(add_table = 2)
+    expect_identical(alerts()[[1]]$text, hint)
     expect_false(all(is.na(variants(vals$musica)$Transcript_Strand)))
   })
-  expect_length(alerts(), 0)
+  expect_length(alerts(), 1)
   expect_true("Table created." %in% notes())
 })

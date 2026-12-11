@@ -1190,13 +1190,20 @@ server <- function(input, output, session) {
 
   # For a "Select Count Table" choice and a reference genome: a message
   # saying which genomes the table needs, or that the samples are recorded
-  # on another build ('recorded', NULL when unknown), or NULL when the
-  # genome fits. The hint under the genome list and the Create Table alert
-  # both use it.
-  table_genome_problem <- function(choice, genome, recorded = NULL) {
+  # on another build ('recorded', NULL when unknown) or on several
+  # ('builds'), or NULL when the genome fits. The hint under the genome
+  # list and the Create Table alert both use it.
+  table_genome_problem <- function(choice, genome, recorded = NULL,
+                                   builds = NULL) {
     # The package checks each sample's recorded build
     if (identical(genome, recorded_choice)) {
       return(NULL)
+    }
+    # The package stops on one genome for samples on several builds
+    if (length(builds) > 1) {
+      return(paste0("The samples of this musica object are on several ",
+                    "builds (", paste(builds, collapse = ", "), "). ",
+                    "Choose Recorded builds, so each sample uses its own."))
     }
     builds <- supported_genomes(table_choice(choice)$strand_type)
     if (!isTRUE(genome %in% builds)) {
@@ -1242,7 +1249,7 @@ server <- function(input, output, session) {
       return("Each sample uses the reference genome of its recorded build.")
     }
     table_genome_problem(input$select_table, input$table_genome_list,
-                         vals$genome)
+                         vals$genome, vals$builds)
   })
 
   # Event listener for add table button.
@@ -1251,7 +1258,8 @@ server <- function(input, output, session) {
     # Check the genome first, so an unsupported one isn't found only after
     # the overwrite prompt
     problem <- table_genome_problem(input$select_table,
-                                    input$table_genome_list, vals$genome)
+                                    input$table_genome_list, vals$genome,
+                                    vals$builds)
     if (!is.null(problem)) {
       shinyalert::shinyalert(title = "Error", text = problem, type = "error")
       return()

@@ -472,7 +472,10 @@ test_that("the default genome maps chromosome naming styles (#300)", {
   ucsc <- with_builds(musica_sbs96_tiny, "hg38")
   ncbi <- renamed(ucsc, ncbi_style)
   mapped <- "Mapped [0-9]+ chromosome names? to the naming style of"
-  expect_message(build_standard_table(ncbi, modality = "SBS96"), mapped)
+  expect_message(
+    build_standard_table(ncbi, modality = "SBS96"),
+    "to the naming style of select_genome\\(\"hg38\"\\) .* to read their"
+  )
   build_standard_table(ucsc, modality = "SBS96")
   expect_identical(tables(ncbi), tables(ucsc))
 
@@ -545,6 +548,21 @@ test_that("chromosome names that can't be mapped still stop (#300)", {
     function(chr) replace(chr, 1, "MT")
   )
   expect_error(build_standard_table(m, modality = "IND83"), regexp = missing)
+
+  # The advice fits the call
+  m <- renamed(
+    with_builds(musica_sbs96_tiny, "hg38"),
+    function(chr) replace(chr, 1, "MT")
+  )
+  expect_error(
+    build_standard_table(m, select_genome("hg38"), "SBS96"),
+    regexp = "not in 'g'.*Check that 'g' is the genome"
+  )
+  genome_build(m) <- c("hg19", "hg38")
+  expect_error(
+    build_standard_table(m, modality = "SBS96"),
+    regexp = "Subset the musica object to the samples of one build"
+  )
 })
 
 test_that("objects saved without the genome_build slot still work", {

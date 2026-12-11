@@ -295,15 +295,26 @@ supported_genomes <- function(strand_type = NULL) {
     seqnames <- GenomeInfoDb::seqnames(genome)
     group_chr <- chr[group$rows]
     if (length(group_chr) > 0) {
-      group_chr <- .match_seqlevels(group_chr, seqnames, genome_name)
+      group_chr <- .match_seqlevels(group_chr, seqnames, genome_name,
+        purpose = "to read their sequences"
+      )
     }
     missing <- setdiff(unique(group_chr), seqnames)
     if (length(missing) > 0) {
+      hint <- if (!is.null(g)) {
+        "Check that 'g' is the genome the variants were called on."
+      } else if (length(groups) > 1) {
+        paste(
+          "Subset the musica object to the samples of one build, and pass",
+          "the BSgenome they were created with as 'g'."
+        )
+      } else {
+        "Pass the BSgenome the musica object was created with as 'g'."
+      }
       stop(
         "Some of the variants' chromosome names (", .some_names(missing),
         ") are not in ", genome_name, ", even after mapping them to its ",
-        "naming style. Pass the BSgenome the musica object was created ",
-        "with as 'g'.",
+        "naming style. ", hint,
         call. = FALSE
       )
     }
