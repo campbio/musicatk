@@ -38,6 +38,7 @@ server <- function(input, output, session) {
   #Initialize variables
   vals <- reactiveValues(
     genome = NULL,
+    builds = NULL,
     musica = NULL,
     files = NULL,
     res_names = NULL,
@@ -407,6 +408,7 @@ server <- function(input, output, session) {
       # Set only once the object is created, as later tabs read it. The
       # object records the build of the genome it was created with.
       vals$genome <- shared_genome(vals$musica)
+      vals$builds <- recorded_builds(vals$musica)
       shinyjs::show(id = "download_musica")
       showNotification("Musica Object successfully created! ")
     }, error = function(cond) {
@@ -510,6 +512,7 @@ server <- function(input, output, session) {
       # saved before musicatk 2.7.34 don't record their build, and updating
       # them doesn't either, so their genome is NULL.
       vals$genome <- shared_genome(vals$musica)
+      vals$builds <- recorded_builds(vals$musica)
 
       # check if any result objects present
       if (length(result_list(vals$musica)) > 0) {
@@ -640,6 +643,7 @@ server <- function(input, output, session) {
     vals$var <- vals$musica@variants
     # The example object records hg38, which later tabs default to
     vals$genome <- shared_genome(vals$musica)
+    vals$builds <- recorded_builds(vals$musica)
     shinybusy::hide_spinner()
     showNotification(
       "Example musica object imported. Proceed to discovery/prediction."
@@ -1153,17 +1157,54 @@ server <- function(input, output, session) {
   # The build that all samples of a musica object are recorded on, or NULL
   # when none is recorded or they are on several (see genome_build())
   shared_genome <- function(musica) {
-    builds <- unique(as.character(genome_build(musica)))
-    builds <- builds[!is.na(builds)]
+    builds <- recorded_builds(musica)
     if (length(builds) == 1) builds else NULL
+  }
+
+  # The builds the samples of a musica object are recorded on, sorted
+  recorded_builds <- function(musica) {
+    builds <- unique(as.character(genome_build(musica)))
+    sort(builds[!is.na(builds)])
+  }
+
+  # The build list choice that passes NULL as the build, so each sample
+  # uses its recorded build (#301, #304). Offered first, and selected, when
+  # the samples are on several builds.
+  recorded_choice <- "recorded"
+
+  # 'choices' for a build list, with the recorded choice first when
+  # 'builds' are several
+  build_choices <- function(choices, builds) {
+    if (length(builds) < 2) {
+      return(choices)
+    }
+    label <- paste0("Recorded builds (", paste(builds, collapse = ", "), ")")
+    c(stats::setNames(recorded_choice, label), choices)
+  }
+
+  # The build argument for a build list's value: NULL for the recorded
+  # choice
+  build_argument <- function(value) {
+    if (identical(value, recorded_choice)) NULL else value
   }
 
   # For a "Select Count Table" choice and a reference genome: a message
   # saying which genomes the table needs, or that the samples are recorded
-  # on another build ('recorded', NULL when unknown), or NULL when the
-  # genome fits. The hint under the genome list and the Create Table alert
-  # both use it.
-  table_genome_problem <- function(choice, genome, recorded = NULL) {
+  # on another build ('recorded', NULL when unknown) or on several
+  # ('builds'), or NULL when the genome fits. The hint under the genome
+  # list and the Create Table alert both use it.
+  table_genome_problem <- function(choice, genome, recorded = NULL,
+                                   builds = NULL) {
+    # The package checks each sample's recorded build
+    if (identical(genome, recorded_choice)) {
+      return(NULL)
+    }
+    # The package stops on one genome for samples on several builds
+    if (length(builds) > 1) {
+      return(paste0("The samples of this musica object are on several ",
+                    "builds (", paste(builds, collapse = ", "), "). ",
+                    "Choose Recorded builds, so each sample uses its own."))
+    }
     builds <- supported_genomes(table_choice(choice)$strand_type)
     if (!isTRUE(genome %in% builds)) {
       return(paste0(choice, " needs one of these reference genomes: ",
@@ -1182,26 +1223,33 @@ server <- function(input, output, session) {
 
   # The builds select_genome() loads, starting at the build recorded in the
   # musica object. For objects with no build recorded, or one it can't
-  # load, the list starts at hg38. It is rendered again after each create,
+  # load, the list starts at hg38. For samples on several builds, it starts
+  # at the recorded builds. It is rendered again after each create,
   # upload or example import, even when vals$genome is unchanged, so a
   # genome chosen for an earlier object doesn't carry over.
   output$table_genome_ui <- renderUI({
     input$get_musica_object
     input$upload_musica
     input$example
-    selected <- if (isTRUE(vals$genome %in% supported_genomes())) {
+    selected <- if (length(vals$builds) > 1) {
+      recorded_choice
+    } else if (isTRUE(vals$genome %in% supported_genomes())) {
       vals$genome
     } else {
       "hg38"
     }
-    selectInput("table_genome_list", "Reference genome:", supported_genomes(),
+    selectInput("table_genome_list", "Reference genome:",
+                build_choices(supported_genomes(), vals$builds),
                 selected = selected, width = "100%")
   })
 
   output$table_genome_warning <- renderText({
     req(input$select_table, input$table_genome_list)
+    if (identical(input$table_genome_list, recorded_choice)) {
+      return("Each sample uses the reference genome of its recorded build.")
+    }
     table_genome_problem(input$select_table, input$table_genome_list,
-                         vals$genome)
+                         vals$genome, vals$builds)
   })
 
   # Event listener for add table button.
@@ -1210,7 +1258,8 @@ server <- function(input, output, session) {
     # Check the genome first, so an unsupported one isn't found only after
     # the overwrite prompt
     problem <- table_genome_problem(input$select_table,
-                                    input$table_genome_list, vals$genome)
+                                    input$table_genome_list, vals$genome,
+                                    vals$builds)
     if (!is.null(problem)) {
       shinyalert::shinyalert(title = "Error", text = problem, type = "error")
       return()
@@ -1235,20 +1284,22 @@ server <- function(input, output, session) {
       choice <- table_choice(input$select_table)
       table_name <- choice$modality
       strand_type <- choice$strand_type
+      # NULL for the recorded builds
+      build <- build_argument(input$table_genome_list)
       # Warnings, such as variants whose motifs weren't counted, are shown
       # as notifications. Overwriting isn't, as the user confirmed it.
       tryCatch({
         withCallingHandlers({
           if (identical(strand_type, "Transcript_Strand")) {
-            annotate_transcript_strand(vals$musica, input$table_genome_list,
+            annotate_transcript_strand(vals$musica, build,
                                        build_table = FALSE)
           }
           if (identical(strand_type, "Replication_Strand")) {
-            annotate_replication_strand(vals$musica, input$table_genome_list,
+            annotate_replication_strand(vals$musica, build,
                                         build_table = FALSE)
           }
-          build_standard_table(vals$musica,
-                               select_genome(input$table_genome_list),
+          genome <- if (is.null(build)) NULL else select_genome(build)
+          build_standard_table(vals$musica, genome,
                                modality = table_name,
                                strand_type = strand_type,
                                overwrite = TRUE)
@@ -1675,8 +1726,11 @@ server <- function(input, output, session) {
       })
     } else {
       output$compare_result_b_cosmic <- renderUI({
-        # Start from the build recorded in the musica object, when known
-        build <- if (isTRUE(vals$genome %in% c("hg19", "hg38"))) {
+        # Start from the build recorded in the musica object, when known,
+        # or from the recorded builds when the samples are on several
+        build <- if (length(vals$builds) > 1) {
+          recorded_choice
+        } else if (isTRUE(vals$genome %in% c("hg19", "hg38"))) {
           vals$genome
         } else {
           "hg19"
@@ -1688,7 +1742,8 @@ server <- function(input, output, session) {
                     "Cosmic database to compare to",
                     placement = "right", trigger = "hover", options = NULL),
           selectInput("compare_genome_build", "Genome build",
-                      choices = c("hg19", "hg38"), selected = build),
+                      choices = build_choices(c("hg19", "hg38"), vals$builds),
+                      selected = build),
           bsTooltip("compare_genome_build",
                     paste("Build the variants were called on. Picks the",
                           "matching COSMIC V3 signatures; not used for V2."),
@@ -1750,17 +1805,29 @@ server <- function(input, output, session) {
           b_name <- input$select_result_b_cosmic
         } else {
           cosmic_version <- input$compare_cosmic_version
-          isolate(vals$comparison <- compare_cosmic_v3(
-            vals$musica, model_id = input$select_model_a,
-            sample_type = "genome",
-            genome_build = input$compare_genome_build,
-            cosmic_version = cosmic_version,
-            modality = input$select_modality_a,
-            result_name = input$select_result_a,
-            threshold = as.numeric(input$Threshold),
-            metric = input$compare_metric,
-            result_rename = paste0(input$select_model_a)
-          ))
+          # Warnings, such as a build other than the recorded one, and
+          # messages, such as the build used when none is recorded, are
+          # shown as notifications (#304)
+          withCallingHandlers({
+            isolate(vals$comparison <- compare_cosmic_v3(
+              vals$musica, model_id = input$select_model_a,
+              sample_type = "genome",
+              genome_build = build_argument(input$compare_genome_build),
+              cosmic_version = cosmic_version,
+              modality = input$select_modality_a,
+              result_name = input$select_result_a,
+              threshold = as.numeric(input$Threshold),
+              metric = input$compare_metric,
+              result_rename = paste0(input$select_model_a)
+            ))
+          }, warning = function(w) {
+            showNotification(conditionMessage(w), type = "warning")
+            invokeRestart("muffleWarning")
+          }, message = function(m) {
+            # A message ends with a newline
+            showNotification(trimws(conditionMessage(m)), type = "message")
+            invokeRestart("muffleMessage")
+          })
           # Name the catalogue compare_cosmic_v3() chose, e.g. for "latest"
           b_name <- attr(isolate(vals$comparison), "cosmic_catalogue")
         }

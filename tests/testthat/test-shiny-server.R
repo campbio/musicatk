@@ -799,3 +799,111 @@ test_that("creating a musica object before importing shows an error", {
   expect_identical(alerts()[[1]]$text,
                    "Please import files first in the Import section.")
 })
+
+# Samples on several builds (#301, #304) ----
+
+# The value selected in the select input 'id' of a rendered UI
+selected_in <- function(ui, id) {
+  html <- as.character(ui$html)
+  select <- regmatches(html, regexpr(
+    paste0("<select id=\"", id, "\"[^>]*>.*?</select>"), html
+  ))
+  sub("value=\"([^\"]+)\" selected", "\\1",
+      regmatches(select, regexpr("value=\"[^\"]+\" selected", select)))
+}
+
+# Uploads musica_sbs96_tiny with its two samples on 'builds'
+upload_with_builds <- function(session, builds) {
+  m <- musica_sbs96_tiny
+  genome_build(m) <- builds
+  path <- withr::local_tempfile(fileext = ".rds", .local_envir = parent.frame())
+  saveRDS(m, path)
+  session$setInputs(musica_file = list(name = "object.rds", datapath = path))
+  session$setInputs(upload_musica = 1)
+}
+
+test_that("Compare selects the recorded builds for several builds (#304)", {
+  env <- shiny_server_env()
+  shiny::testServer(env$server, {
+    upload_with_builds(session, c("hg19", "hg38"))
+    session$setInputs(cosmic_button = "cosmic")
+    ui <- output$compare_result_b_cosmic
+    expect_identical(selected_in(ui, "compare_genome_build"), "recorded")
+    expect_match(as.character(ui$html), "Recorded builds (hg19, hg38)",
+                 fixed = TRUE)
+  })
+  # One build: that build, with no recorded choice
+  env <- shiny_server_env()
+  shiny::testServer(env$server, {
+    upload_with_builds(session, "hg19")
+    session$setInputs(cosmic_button = "cosmic")
+    ui <- output$compare_result_b_cosmic
+    expect_identical(selected_in(ui, "compare_genome_build"), "hg19")
+    expect_no_match(as.character(ui$html), "Recorded builds")
+  })
+})
+
+test_that("Compare passes the recorded builds as NULL and shows notes (#304)", {
+  given <- list()
+  local_mocked_bindings(
+    compare_cosmic_v3 = function(..., genome_build) {
+      given[["genome_build"]] <<- list(genome_build)
+      message("Compared to the catalogue for hg19")
+      warning("The samples are recorded as hg38")
+      result <- data.frame(a = 1, b = 1, c = 1, d = "x", e = "y")
+      attr(result, "cosmic_catalogue") <- "cosmic_v3.4_sbs_genome_GRCh37"
+      result
+    },
+    .package = "musicatk"
+  )
+  notes <- record_notifications()
+  alerts <- record_shinyalerts()
+  env <- shiny_server_env()
+  shiny::testServer(env$server, {
+    upload_with_builds(session, c("hg19", "hg38"))
+    session$setInputs(select_result_a = "result", select_model_a = "model",
+                      select_modality_a = "SBS96", Threshold = ".9",
+                      compare_metric = "cosine", cosmic_button = "cosmic",
+                      select_result_b_cosmic = "cosmic_v3",
+                      compare_genome_build = "recorded",
+                      compare_cosmic_version = "latest")
+    session$setInputs(compare_results = 1)
+    expect_false(session$isClosed())
+    expect_false(is.null(vals$comparison))
+  })
+  expect_identical(given$genome_build, list(NULL))
+  expect_length(alerts(), 0)
+  expect_true("Compared to the catalogue for hg19" %in% notes())
+  expect_true("The samples are recorded as hg38" %in% notes())
+})
+
+test_that("Build Tables builds tables for several builds (#301)", {
+  notes <- record_notifications()
+  alerts <- record_shinyalerts()
+  env <- shiny_server_env()
+  shiny::testServer(env$server, {
+    upload_with_builds(session, c("hg19", "hg38"))
+    expect_identical(selected_option(output$table_genome_ui), "recorded")
+    session$setInputs(select_table = "SBS192 - Transcript_Strand",
+                      table_genome_list = "recorded")
+    expect_identical(
+      output$table_genome_warning,
+      "Each sample uses the reference genome of its recorded build."
+    )
+    session$setInputs(add_table = 1)
+    expect_false(session$isClosed())
+    expect_true("SBS192_Trans" %in% names(tables(vals$musica)))
+    # One genome for samples on several builds says to choose the
+    # recorded builds, before Create Table
+    session$setInputs(table_genome_list = "hg38")
+    hint <- paste0("The samples of this musica object are on several ",
+                   "builds (hg19, hg38). Choose Recorded builds, so each ",
+                   "sample uses its own.")
+    expect_identical(output$table_genome_warning, hint)
+    session$setInputs(add_table = 2)
+    expect_identical(alerts()[[1]]$text, hint)
+    expect_false(all(is.na(variants(vals$musica)$Transcript_Strand)))
+  })
+  expect_length(alerts(), 1)
+  expect_true("Table created." %in% notes())
+})

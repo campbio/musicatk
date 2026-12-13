@@ -829,6 +829,8 @@ A musica object can record different builds per sample, but
 annotation functions stop on such an object. They could process each build's
 samples with that build's reference and combine the results.
 
+Filed as #301; fixed in 2.7.36.
+
 ### 2. A function that combines musica objects
 
 musicatk can't combine musica objects, so data on different builds (for
@@ -853,6 +855,8 @@ variant chromosome names to the reference's style (`.match_seqlevels()`), but
 (`"1"`) records hg38, and the `NULL` default (UCSC hg38, `"chr1"`) now stops
 with a naming-style error; mapping the names would let it work.
 
+Filed as #300; fixed in 2.7.36.
+
 ## 2026-12-06 — Shiny Compare tab and the recorded build (#299 follow-up)
 
 Found by `/code-review` on the #299 branch; not fixed there, since it
@@ -869,4 +873,4 @@ differs from the recorded one reaches only the R console. The app could
 pass `NULL` until the user changes the build, and show warnings as
 notifications, as the import tab does.
 
-Filed as #304.
+Filed as #304; fixed in 2.7.36.

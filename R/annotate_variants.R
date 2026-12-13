@@ -16,8 +16,12 @@ NULL
 #' @param g A \link[BSgenome:BSgenome-class]{BSgenome} object indicating
 #' which genome reference the variants and their coordinates were derived
 #' from. \code{NULL} (the default) uses \code{\link{select_genome}} of the
-#' build recorded for the samples (see \code{\link{genome_build}}). A
-#' BSgenome on another build than the recorded one gives an error.
+#' build recorded for the samples (see \code{\link{genome_build}}); samples
+#' recorded on several builds each use the genome of their own build. A
+#' BSgenome on another build than the recorded one gives an error, and so
+#' does any BSgenome for samples on several builds. Chromosome names that
+#' aren't in the genome, such as NCBI-style \code{"1"} against UCSC's
+#' \code{"chr1"}, are mapped to its naming style, with a message.
 #' @param flank_start Start of flank area to add, can be positive or negative
 #' @param flank_end End of flank area to add, can be positive or negative
 #' @param build_table Automatically build a table using the annotation and add
@@ -42,7 +46,9 @@ add_flank_to_variants <- function(musica, g = NULL, flank_start, flank_end,
     "flank_start is the third argument: name it, for example",
     "flank_start = 1."
   ))
-  g <- .resolve_genome(musica, g)
+  dat <- variants(musica)
+  # The genome of each sample's build
+  groups <- .genome_groups(musica, dat, g)
   stopifnot(sign(flank_start) == sign(flank_end), flank_start < flank_end)
 
   direction <- ifelse(sign(flank_start) == 1, "r", "l")
@@ -53,9 +59,7 @@ add_flank_to_variants <- function(musica, g = NULL, flank_start, flank_end,
     sep = ""
   )
 
-  dat <- variants(musica)
   mut_type <- paste(dat$ref, ">", dat$alt, sep = "")
-  chr <- dat$chr
 
   if (sign(flank_start) == 1) {
     center <- dat$end
@@ -81,9 +85,7 @@ add_flank_to_variants <- function(musica, g = NULL, flank_start, flank_end,
   )
 
   # Mutation Context
-  flank <- VariantAnnotation::getSeq(g, chr, flank_from, flank_to,
-    as.character = TRUE
-  )
+  flank <- .group_seq(groups, flank_from, flank_to)
   final_mut_context <- rep(NA, length(ref))
 
   # Get mutation context info for those on "+" strand
@@ -232,8 +234,10 @@ subset_variant_by_type <- function(tab, type) {
 #' \code{"19"} or \code{"GRCh37"}), \code{"hg38"} (also \code{"38"} or
 #' \code{"GRCh38"}), in any case, or a custom TxDb object. See
 #' \code{\link{supported_genomes}}. \code{NULL} (the default) uses the
-#' build recorded for the samples (see \code{\link{genome_build}}). A
-#' build, or a TxDb on a build, other than the recorded one gives an error.
+#' build recorded for the samples (see \code{\link{genome_build}}); samples
+#' recorded on several builds each use their own build. A build, or a TxDb
+#' on a build, other than the recorded one gives an error, and so does any
+#' build or TxDb for samples on several builds.
 #' @param build_table Automatically build a table from this annotation
 #' @details Each SBS in a gene gets \code{"T"} (transcribed) or \code{"U"}
 #' (untranscribed): the strand its pyrimidine (C or T) reference base is
@@ -261,48 +265,24 @@ subset_variant_by_type <- function(tab, type) {
 #' @export
 annotate_transcript_strand <- function(musica, genome_build = NULL,
                                        build_table = TRUE) {
-  genome_build <- .resolve_build(musica, genome_build, "genome_build")
-  # Anything but a TxDb or a build in supported_genomes() gets the error
-  build <- .genome_build(genome_build)
-  txdb_pkgs <- .strand_data()$Transcript_Strand
-  if (methods::is(genome_build, "TxDb")) {
-    genes <- genes(genome_build)
-  } else if (build %in% names(txdb_pkgs)) {
-    pkg <- txdb_pkgs[[build]]
-    genes <- genes(getExportedValue(pkg, pkg))
-  } else {
-    stop(
-      "Please select ",
-      paste(supported_genomes("Transcript_Strand"), collapse = ", "),
-      ", or provide a TxDb object"
-    )
-  }
-
   dat <- variants(musica)
+  # The genes of each sample's build, for its SBS
+  groups <- .build_groups(musica, dat$sample, genome_build, "genome_build")
+  # Loaded first, so a build without a TxDb stops before the variants are
+  # checked
+  for (i in seq_along(groups)) {
+    groups[[i]]$genes <- .strand_genes(groups[[i]]$ref)
+  }
   sbs_index <- which(dat$Variant_Type == "SBS")
   sbs <- subset_variant_by_type(dat, "SBS")
-  chr <- .match_seqlevels(sbs$chr, GenomeInfoDb::seqlevels(genes), "the TxDb")
-
-  # Create VRanges object to determine strand of variants within genes
-  vrange <- VariantAnnotation::VRanges(
-    seqnames = chr, ranges =
-      IRanges(
-        sbs$start,
-        sbs$end
-      ), ref =
-      sbs$ref, alt =
-      sbs$alt
-  )
-  overlaps <- findOverlaps(vrange, genes)
-  gene_strand <- as.character(decode(strand(genes[subjectHits(overlaps)])))
-  hits <- sbs_index[queryHits(overlaps)]
-  on_plus <- hits[gene_strand == "+"]
-  on_minus <- hits[gene_strand == "-"]
+  groups <- .subset_groups(groups, sbs_index)
   transcribed_variants <- rep(NA_character_, nrow(dat))
-  transcribed_variants[on_plus] <- "+"
-  transcribed_variants[on_minus] <- "-"
-  # In overlapping genes on opposite strands, the transcribed strand is unknown
-  transcribed_variants[intersect(on_plus, on_minus)] <- NA
+  for (group in .groups_with_rows(groups)) {
+    rows <- group$rows
+    transcribed_variants[sbs_index[rows]] <- .gene_strand(
+      sbs[rows, ], group$genes
+    )
+  }
 
   # Match transcription and +, -, to account for reverse complement
   mut_type <- paste(dat$ref, ">", dat$alt,
@@ -347,9 +327,11 @@ annotate_transcript_strand <- function(musica, genome_build = NULL,
 #' \code{"lagging"} for the plus strand: \code{"lagging"} means the plus
 #' strand is the lagging-strand template, as in \code{\link{rep_range}}.
 #' \code{NULL} (the default) uses the build recorded for the samples (see
-#' \code{\link{genome_build}}). A build, or a GRanges whose
+#' \code{\link{genome_build}}); samples recorded on several builds each use
+#' their own build. A build, or a GRanges whose
 #' \code{GenomeInfoDb::genome()} is a build, other than the recorded one
-#' gives an error.
+#' gives an error, and so does any build or GRanges for samples on several
+#' builds.
 #' @param build_table Automatically build a table from this annotation
 #' @return None
 #' @details Each SBS gets the replication strand of its pyrimidine (C or T)
@@ -378,31 +360,24 @@ annotate_transcript_strand <- function(musica, genome_build = NULL,
 #' @export
 annotate_replication_strand <- function(musica, rep_range = NULL,
                                         build_table = TRUE) {
-  rep_range <- .resolve_build(musica, rep_range, "rep_range")
-  rep_range <- .select_rep_range(rep_range)
   dat <- variants(musica)
+  # The replication strand data of each sample's build, for its SBS
+  groups <- .build_groups(musica, dat$sample, rep_range, "rep_range")
+  # Selected first, so a build without data stops before the variants are
+  # checked
+  for (i in seq_along(groups)) {
+    groups[[i]]$ranges <- .select_rep_range(groups[[i]]$ref)
+  }
   sbs_index <- which(dat$Variant_Type == "SBS")
   sbs <- subset_variant_by_type(dat, "SBS")
-  chr <- .match_seqlevels(
-    sbs$chr, GenomeInfoDb::seqlevels(rep_range), "rep_range"
-  )
-
-  # Create GRanges object to determine strand of variants within genes
-  dat_range <- GenomicRanges::GRanges(
-    seqnames = chr, ranges =
-      IRanges(
-        sbs$start,
-        sbs$end
-      ), ref =
-      sbs$ref, alt =
-      sbs$alt
-  )
-  overlaps <- GenomicRanges::findOverlaps(dat_range, rep_range)
+  groups <- .subset_groups(groups, sbs_index)
   repl_variants <- rep(NA_character_, nrow(dat))
-  repl_variants[sbs_index[S4Vectors::queryHits(overlaps)]] <-
-    as.character(S4Vectors::mcols(rep_range)[[1]][
-      S4Vectors::subjectHits(overlaps)
-    ])
+  for (group in .groups_with_rows(groups)) {
+    rows <- group$rows
+    repl_variants[sbs_index[rows]] <- .range_label(
+      sbs[rows, ], group$ranges, "rep_range"
+    )
+  }
   # rep_range labels the plus strand. SBS192 counts each SBS on the strand
   # of its pyrimidine, which for A>* and G>* is the minus strand, so these
   # take the opposite label
@@ -427,10 +402,74 @@ annotate_replication_strand <- function(musica, rep_range = NULL,
   }
 }
 
+# The genes of genome_build, the argument of annotate_transcript_strand():
+# a TxDb's, or those of the bundled TxDb for a build
+.strand_genes <- function(genome_build) {
+  if (methods::is(genome_build, "TxDb")) {
+    return(genes(genome_build))
+  }
+  # Anything but a TxDb or a build in supported_genomes() gets the error
+  build <- .genome_build(genome_build)
+  txdb_pkgs <- .strand_data()$Transcript_Strand
+  if (!build %in% names(txdb_pkgs)) {
+    stop(
+      "Please select ",
+      paste(supported_genomes("Transcript_Strand"), collapse = ", "),
+      ", or provide a TxDb object"
+    )
+  }
+  pkg <- txdb_pkgs[[build]]
+  genes(getExportedValue(pkg, pkg))
+}
+
+# The strand, "+" or "-", of the gene each SBS in 'sbs' is in, or NA for
+# SBS outside genes and in overlapping genes on opposite strands, where
+# the transcribed strand is unknown
+.gene_strand <- function(sbs, genes) {
+  chr <- .match_seqlevels(sbs$chr, GenomeInfoDb::seqlevels(genes), "the TxDb")
+  # Create VRanges object to determine strand of variants within genes
+  vrange <- VariantAnnotation::VRanges(
+    seqnames = chr, ranges = IRanges(sbs$start, sbs$end),
+    ref = sbs$ref, alt = sbs$alt
+  )
+  overlaps <- findOverlaps(vrange, genes)
+  gene_strand <- as.character(decode(strand(genes[subjectHits(overlaps)])))
+  hits <- queryHits(overlaps)
+  on_plus <- hits[gene_strand == "+"]
+  on_minus <- hits[gene_strand == "-"]
+  strands <- rep(NA_character_, nrow(sbs))
+  strands[on_plus] <- "+"
+  strands[on_minus] <- "-"
+  strands[intersect(on_plus, on_minus)] <- NA
+  strands
+}
+
+# The label, from the first metadata column of 'ranges', of the range each
+# SBS in 'sbs' falls in, or NA. 'ranges_name' names the ranges in messages.
+.range_label <- function(sbs, ranges, ranges_name) {
+  chr <- .match_seqlevels(
+    sbs$chr, GenomeInfoDb::seqlevels(ranges), ranges_name
+  )
+  # Create GRanges object to determine strand of variants within genes
+  dat_range <- GenomicRanges::GRanges(
+    seqnames = chr, ranges = IRanges(sbs$start, sbs$end),
+    ref = sbs$ref, alt = sbs$alt
+  )
+  overlaps <- GenomicRanges::findOverlaps(dat_range, ranges)
+  labels <- rep(NA_character_, nrow(sbs))
+  labels[S4Vectors::queryHits(overlaps)] <-
+    as.character(S4Vectors::mcols(ranges)[[1]][
+      S4Vectors::subjectHits(overlaps)
+    ])
+  labels
+}
+
 # Return the chromosome names chr, with names that aren't in the reference
 # mapped to its naming style where GenomeInfoDb can ("1" to "chr1"), so
 # they overlap its ranges. Stop if none of them match the reference.
-.match_seqlevels <- function(chr, ref_seqlevels, ref_name) {
+# 'purpose' says in the message what the mapped names are for.
+.match_seqlevels <- function(chr, ref_seqlevels, ref_name,
+                             purpose = "to find overlaps") {
   chr <- as.character(chr)
   unmatched <- setdiff(unique(chr), ref_seqlevels)
   styles <- .seqlevels_styles(ref_seqlevels)
@@ -446,7 +485,7 @@ annotate_replication_strand <- function(musica, rep_range = NULL,
       "Mapped ", length(mapped), " chromosome ",
       ngettext(length(mapped), "name", "names"), " to the naming style of ",
       ref_name, " (for example \"", names(mapped)[1], "\" to \"",
-      mapped[1], "\") to find overlaps. The variants keep their names."
+      mapped[1], "\") ", purpose, ". The variants keep their names."
     )
     hit <- chr %in% names(mapped)
     chr[hit] <- mapped[chr[hit]]
