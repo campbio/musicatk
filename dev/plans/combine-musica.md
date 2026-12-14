@@ -65,14 +65,22 @@ combine_musica(...)
   - Others are dropped with one message naming each table and the
     objects (by position) that lack it.
   - Each kept table must have, in every object, the same row names in the
-    same order, the same `annotation`, `color_variable` and
-    `color_mapping`, and the same `features` column names; otherwise stop,
-    naming the table and suggesting to drop or rebuild it before
-    combining.
+    same order, and the same `annotation`, `color_variable` and
+    `color_mapping`; otherwise stop, naming the table and suggesting to
+    drop or rebuild it before combining.
   - The combined table has the counts side by side in sample order,
-    `features` stacked, `type` joined (both are per variant), and the
-    `name` and `description` of the first object's table. Tables from
-    `combine_count_tables()` are treated the same way.
+    `features` stacked with `rbindlist(fill = TRUE)`, `type` joined (both
+    are per variant), and the `name` and `description` of the first
+    object's table. Tables from `combine_count_tables()` are treated the
+    same way.
+  - *Revised 2026-12-14, agreed with the maintainer:* the `features`
+    column names are not compared. A table from
+    `create_musica_from_counts()` holds a one-row placeholder in
+    `features` (column `annotation$motif[1]`) and a length-1 `type`, so
+    requiring the same columns stopped the main use case, count-only
+    objects combined with objects built from variants. Nothing reads
+    `features` except `combine_count_tables()` and `show()`; the
+    placeholder row is carried over, with `NA` in other columns.
 - **Results.** All dropped. If any object has results, a message names
   them and says to run discovery or prediction again on the combined
   object.
@@ -98,6 +106,9 @@ seen failing on its assertion.
   fewer than two objects, a table whose motifs differ.
 - Messages: a table in only some objects is dropped; stored results are
   dropped.
+- A count-only object combined with a variant object: variants from the
+  latter only, `NA` build for the count-only samples, the SBS96 table
+  combined.
 - An object without the `genome_build` slot is upgraded.
 - End to end: `build_standard_table()` on a combined hg19 + hg38 object
   gives the same SBS96 counts as building each object's table on its own
