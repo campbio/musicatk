@@ -838,6 +838,8 @@ example TCGA on hg19 and PCAWG on hg38) can only be combined as count tables
 through `create_musica_from_counts()`, which records no build. A combining
 function would carry each sample's build over.
 
+Filed as #302; fixed in 2.7.37.
+
 ### 3. `compare_cosmic_v3()` doesn't use the recorded build
 
 Its `genome_build` argument still defaults to `"hg19"`, so comparing results

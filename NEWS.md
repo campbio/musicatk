@@ -1,3 +1,9 @@
+# musicatk 2.7.37 (2026-12-14)
+* New function `combine_musica()` combines two or more musica objects into one, keeping the genome build recorded for each sample (#302, ADR 0005). Data called on different builds, such as hg19 and hg38, can then be annotated, counted and analyzed together, as each sample's own build is used. No existing results change.
+  * The samples are kept in the order given. Sample names must be unique across the objects; samples in more than one object stop the function.
+  * Variants and sample annotations are stacked, with `NA` for columns that only some objects have.
+  * Count tables that every object has are combined, and must have the same motifs and colors in each. Tables that only some objects have, and all stored results, are dropped, with a message.
+
 # musicatk 2.7.36 (2026-12-11)
 * Samples recorded on several genome builds can be annotated and counted without subsetting them first (#301). `build_standard_table()`, `add_flank_to_variants()`, `annotate_transcript_strand()` and `annotate_replication_strand()`, with their build argument left out, read each sample's variants from the genome, transcript data or replication strand data of its own build, and give one table or annotation column for all samples. Results don't change for samples on one build.
   * A build argument, or a BSgenome, TxDb or GRanges, for samples on several builds still stops: leave it out to use each sample's build.
