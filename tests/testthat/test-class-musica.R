@@ -479,6 +479,40 @@ test_that("combine_musica() checks its inputs", {
   )
 })
 
+test_that("combine_musica() stops on columns whose classes differ", {
+  parts <- tiny_parts()
+  dated <- parts
+  samp_annot(dated[[1]], "date") <- as.Date("2020-01-01")
+  samp_annot(dated[[2]], "date") <- "2021-05-01"
+  expect_error(
+    combine_musica(dated),
+    regexp = paste0(
+      "sample annotation column 'date' has different classes in the ",
+      "objects: Date \\(object 1\\), character \\(object 2\\)"
+    )
+  )
+  mixed <- parts
+  variants(mixed[[1]])$depth <- factor("high")
+  variants(mixed[[2]])$depth <- 10
+  expect_error(
+    combine_musica(mixed),
+    regexp = "variant column 'depth' has different classes.*variants<-"
+  )
+
+  # Numbers, text and columns that are all NA can be combined
+  compatible <- parts
+  variants(compatible[[1]])$depth <- 1L
+  variants(compatible[[2]])$depth <- 2.5
+  samp_annot(compatible[[1]], "group") <- factor("a")
+  samp_annot(compatible[[2]], "group") <- "b"
+  samp_annot(compatible[[1]], "note") <- NA
+  samp_annot(compatible[[2]], "note") <- "text"
+  combined <- combine_musica(compatible)
+  expect_identical(unique(variants(combined)$depth), c(1, 2.5))
+  expect_identical(as.character(samp_annot(combined)$group), c("a", "b"))
+  expect_identical(samp_annot(combined)$note, c(NA, "text"))
+})
+
 test_that("combine_musica() stops on tables of the same name that differ", {
   parts <- tiny_parts()
   table <- tables(parts[[2]])

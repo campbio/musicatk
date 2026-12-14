@@ -61,6 +61,13 @@ combine_musica(...)
 - **Sample annotations.** Rows stacked the same way, columns in only some
   objects filled with `NA`. A `data.frame` with row names reset and
   `Samples` a factor in the combined sample order.
+- **Column classes.** *Added 2026-12-14, agreed with the maintainer:* a
+  variant or annotation column whose class differs between objects stops,
+  naming the column and the class in each object, and pointing to
+  `variants<-` or `samp_annot<-`. `rbindlist()` would coerce it, losing
+  data (a `Date` and a character date give `NA`). Integer and double,
+  character and factor, and columns that are all `NA` in an object are
+  compatible.
 - **Count tables.** Kept only when every object has a table of that name.
   - Others are dropped with one message naming each table and the
     objects (by position) that lack it.
@@ -103,7 +110,8 @@ seen failing on its assertion.
 - No build recorded: the slot stays empty. Some samples without a build:
   `NA` for those.
 - Errors: duplicate samples (named), a non-musica argument (position),
-  fewer than two objects, a table whose motifs differ.
+  fewer than two objects, a table whose motifs differ, columns whose
+  classes differ (and the compatible pairs that don't stop).
 - Messages: a table in only some objects is dropped; stored results are
   dropped.
 - A count-only object combined with a variant object: variants from the

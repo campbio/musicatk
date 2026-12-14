@@ -248,7 +248,10 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
 #'
 #' Variants and sample annotations are stacked. A variant or annotation
 #' column that only some objects have is kept, with \code{NA} for the
-#' samples of the other objects.
+#' samples of the other objects. A column must have the same class in every
+#' object, such as \code{Date} or \code{logical}, though integer and
+#' double numbers, or text and factors, can be combined. Change a column
+#' with \code{\link{variants}<-} or \code{\link{samp_annot}<-} first.
 #'
 #' A count table is kept when every object has a table of that name, with
 #' the counts of all the samples side by side. Such a table must have the
@@ -324,7 +327,9 @@ combine_musica <- function(...) {
     builds <- character(0)
   }
 
-  variants <- data.table::rbindlist(lapply(objects, variants),
+  variant_tables <- lapply(objects, variants)
+  .check_column_classes(variant_tables, "variant", "variants<-")
+  variants <- data.table::rbindlist(variant_tables,
     use.names = TRUE, fill = TRUE
   )
   if ("sample" %in% colnames(variants)) {
@@ -334,11 +339,12 @@ combine_musica <- function(...) {
     )
   }
 
+  annot <- .combine_annotations(objects, samples)
   count_tables <- .combine_tables(objects)
   musica <- new("musica",
     variants = variants,
     count_tables = count_tables,
-    sample_annotations = .combine_annotations(objects, samples),
+    sample_annotations = annot,
     genome_build = builds
   )
   .message_dropped_results(objects)
@@ -356,12 +362,54 @@ combine_musica <- function(...) {
     annot$Samples <- as.character(annot$Samples)
     annot
   })
+  .check_column_classes(annotations, "sample annotation", "samp_annot<-")
   annot <- as.data.frame(
     data.table::rbindlist(annotations, use.names = TRUE, fill = TRUE)
   )
   annot$Samples <- factor(annot$Samples, levels = samples)
   rownames(annot) <- NULL
   return(annot)
+}
+
+# Stop when a column of 'tables' (the variants or sample annotations of
+# each object) has classes that rbindlist() would coerce, losing data, such
+# as Date and character. Integer and double, character and factor, and
+# columns that are all NA are compatible. 'what' names the columns and
+# 'setter' the function that changes them.
+.check_column_classes <- function(tables, what, setter) {
+  columns <- unique(unlist(lapply(tables, colnames)))
+  for (column in columns) {
+    kinds <- character()
+    classes <- character()
+    for (i in seq_along(tables)) {
+      values <- tables[[i]][[column]]
+      if (is.null(values) || all(is.na(values))) {
+        next
+      }
+      kinds <- c(kinds, .column_kind(values))
+      classes <- c(classes, paste0(class(values)[1], " (object ", i, ")"))
+    }
+    if (length(unique(kinds)) > 1) {
+      stop(
+        "The ", what, " column '", column, "' has different classes in ",
+        "the objects: ", paste(classes, collapse = ", "), ". Make them the ",
+        "same with ", setter, " and combine the objects again."
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
+# The kind of a column for .check_column_classes(): text and numbers are
+# one kind each, other classes are their own
+.column_kind <- function(values) {
+  if (is.character(values) || is.factor(values)) {
+    return("text")
+  }
+  if (is.numeric(values)) {
+    return("number")
+  }
+  return(class(values)[1])
 }
 
 # The count tables that every object in 'objects' has, each with the counts

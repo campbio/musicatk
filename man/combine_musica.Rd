@@ -30,7 +30,10 @@ rename them in the input data and create the objects again.
 
 Variants and sample annotations are stacked. A variant or annotation
 column that only some objects have is kept, with \code{NA} for the
-samples of the other objects.
+samples of the other objects. A column must have the same class in every
+object, such as \code{Date} or \code{logical}, though integer and
+double numbers, or text and factors, can be combined. Change a column
+with \code{\link{variants}<-} or \code{\link{samp_annot}<-} first.
 
 A count table is kept when every object has a table of that name, with
 the counts of all the samples side by side. Such a table must have the
