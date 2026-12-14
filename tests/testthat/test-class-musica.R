@@ -363,3 +363,183 @@ test_that("add_samp_annot() checks its inputs", {
                  regexp = "must be a vector")
   )
 })
+
+# combine_musica() (#302) ----
+
+# One musica object per sample of musica_sbs96_tiny, with the given builds
+tiny_parts <- function(builds = c("hg19", "hg38")) {
+  samples <- sample_names(musica_sbs96_tiny)
+  lapply(seq_along(samples), function(i) {
+    part <- .subset_musica_samples(musica_sbs96_tiny, samples[i])
+    genome_build(part) <- builds[i]
+    part
+  })
+}
+
+test_that("combine_musica() combines samples, variants, tables and builds", {
+  parts <- tiny_parts()
+  first <- parts[[1]]
+  second <- parts[[2]]
+  variants(first)$depth <- seq_len(nrow(variants(first)))
+  samp_annot(second, "group") <- "b"
+
+  combined <- combine_musica(second, first)
+  samples <- c(sample_names(second), sample_names(first))
+  expect_true(validObject(combined))
+  expect_identical(sample_names(combined), samples)
+  expect_identical(levels(variants(combined)$sample), samples)
+  expect_identical(
+    as.character(variants(combined)$sample),
+    c(as.character(variants(second)$sample),
+      as.character(variants(first)$sample))
+  )
+  expect_identical(
+    variants(combined)$depth,
+    c(rep(NA_integer_, nrow(variants(second))), variants(first)$depth)
+  )
+  expect_identical(samp_annot(combined)$group, c("b", NA))
+  expect_identical(
+    genome_build(combined),
+    stats::setNames(c("hg38", "hg19"), samples)
+  )
+
+  table <- tables(combined)$SBS96
+  expect_identical(
+    get_count_table(table),
+    cbind(
+      get_count_table(tables(second)$SBS96),
+      get_count_table(tables(first)$SBS96)
+    )
+  )
+  expect_identical(
+    get_count_features(table),
+    rbind(
+      get_count_features(tables(second)$SBS96),
+      get_count_features(tables(first)$SBS96)
+    )
+  )
+  expect_identical(
+    as.character(get_count_type(table)),
+    c(
+      as.character(get_count_type(tables(second)$SBS96)),
+      as.character(get_count_type(tables(first)$SBS96))
+    )
+  )
+  expect_identical(get_annot_tab(table), get_annot_tab(tables(first)$SBS96))
+})
+
+test_that("combine_musica() takes a list of musica objects", {
+  parts <- tiny_parts()
+  expect_identical(
+    combine_musica(parts),
+    combine_musica(parts[[1]], parts[[2]])
+  )
+})
+
+test_that("combine_musica() keeps samples without a recorded build as NA", {
+  parts <- tiny_parts(c(NA, NA))
+  combined <- combine_musica(parts)
+  expect_length(combined@genome_build, 0)
+  expect_true(all(is.na(genome_build(combined))))
+
+  parts <- tiny_parts(c("hg19", NA))
+  expect_identical(
+    unname(genome_build(combine_musica(parts))),
+    c("hg19", NA)
+  )
+})
+
+test_that("combine_musica() checks its inputs", {
+  parts <- tiny_parts()
+  expect_error(combine_musica(parts[[1]]), regexp = "two or more musica")
+  expect_error(combine_musica(parts[1]), regexp = "two or more musica")
+  expect_error(
+    combine_musica(data.frame(a = 1)),
+    regexp = "two or more musica"
+  )
+  expect_error(
+    combine_musica(parts[[1]], data.frame(a = 1)),
+    regexp = "Argument 2 is not a musica object"
+  )
+  expect_error(
+    combine_musica(parts[[1]], musica_sbs96_tiny),
+    regexp = paste0("in more than one object: \"", sample_names(parts[[1]]))
+  )
+})
+
+test_that("combine_musica() stops on tables of the same name that differ", {
+  parts <- tiny_parts()
+  table <- tables(parts[[2]])
+  counts <- table$SBS96@count_table
+  rownames(counts) <- rev(rownames(counts))
+  table$SBS96@count_table <- counts
+  tables(parts[[2]]) <- table
+  expect_error(combine_musica(parts), regexp = "count table 'SBS96' differs")
+})
+
+test_that("combine_musica() drops tables in only some objects, and results", {
+  parts <- tiny_parts()
+  tables(parts[[2]]) <- list()
+  expect_message(
+    combined <- combine_musica(parts),
+    regexp = "'SBS96'.*not in object 2"
+  )
+  expect_length(tables(combined), 0)
+
+  data(res_annot)
+  samples <- sample_names(res_annot)
+  halves <- list(
+    .subset_musica_samples(res_annot, samples[1:6]),
+    .subset_musica_samples(res_annot, samples[7:12])
+  )
+  expect_message(
+    combined <- combine_musica(halves),
+    regexp = "Results were dropped: 'result'"
+  )
+  expect_length(result_list(combined), 0)
+})
+
+test_that("combine_musica() combines count-only and variant objects", {
+  parts <- tiny_parts(c("hg38", NA))
+  counts <- get_count_table(tables(parts[[2]])$SBS96)
+  count_only <- create_musica_from_counts(counts, "SBS96")
+  combined <- combine_musica(parts[[1]], count_only)
+  expect_identical(
+    levels(variants(combined)$sample),
+    sample_names(combined)
+  )
+  expect_identical(
+    nrow(variants(combined)), nrow(variants(parts[[1]]))
+  )
+  expect_identical(unname(genome_build(combined)), c("hg38", NA))
+  expect_identical(
+    get_count_table(tables(combined)$SBS96)[, 2],
+    counts[, 1]
+  )
+})
+
+test_that("combine_musica() upgrades objects saved without genome_build", {
+  parts <- tiny_parts(c("hg19", "hg38"))
+  attr(parts[[1]], "genome_build") <- NULL
+  combined <- combine_musica(parts)
+  expect_identical(unname(genome_build(combined)), c(NA, "hg38"))
+})
+
+test_that("tables of combined hg19 and hg38 objects use each build (#302)", {
+  parts <- tiny_parts()
+  for (i in seq_along(parts)) {
+    tables(parts[[i]]) <- list()
+  }
+  combined <- combine_musica(parts)
+  # Variants read on another build than their own can give unmatched motifs
+  suppressWarnings(build_standard_table(combined, modality = "SBS96"))
+  counts <- get_count_table(tables(combined)$SBS96)
+  for (i in seq_along(parts)) {
+    part <- parts[[i]]
+    suppressWarnings(build_standard_table(part, modality = "SBS96"))
+    expect_identical(
+      counts[, i, drop = FALSE],
+      get_count_table(tables(part)$SBS96)
+    )
+  }
+})
