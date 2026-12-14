@@ -269,7 +269,7 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
 #' \code{overwrite = TRUE} would give those samples zero counts.
 #'
 #' @param ... Two or more \code{\linkS4class{musica}} objects, or a single
-#' list of them.
+#' list (or \code{SimpleList}) of them.
 #' @return A \code{\linkS4class{musica}} object with the samples of all the
 #' objects.
 #' @seealso \code{\link{genome_build}} for the build of each sample.
@@ -295,8 +295,9 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
 #' @export
 combine_musica <- function(...) {
   objects <- list(...)
-  if (length(objects) == 1 && inherits(objects[[1]], "list")) {
-    objects <- objects[[1]]
+  if (length(objects) == 1 &&
+        (inherits(objects[[1]], "list") || methods::is(objects[[1]], "List"))) {
+    objects <- as.list(objects[[1]])
   }
   if (length(objects) < 2) {
     stop("'...' must be two or more musica objects, or a list of them.")
@@ -374,7 +375,7 @@ combine_musica <- function(...) {
 # Stop when a column of 'tables' (the variants or sample annotations of
 # each object) has classes that rbindlist() would coerce, losing data, such
 # as Date and character. Integer and double, character and factor, and
-# columns that are all NA are compatible. 'what' names the columns and
+# logical columns that are all NA are compatible. 'what' names the columns and
 # 'setter' the function that changes them.
 .check_column_classes <- function(tables, what, setter) {
   columns <- unique(unlist(lapply(tables, colnames)))
@@ -383,7 +384,9 @@ combine_musica <- function(...) {
     classes <- character()
     for (i in seq_along(tables)) {
       values <- tables[[i]][[column]]
-      if (is.null(values) || all(is.na(values))) {
+      # rbindlist() promotes an all-NA logical column without loss, but
+      # takes the class of an all-NA column of another class
+      if (is.null(values) || (is.logical(values) && all(is.na(values)))) {
         next
       }
       kinds <- c(kinds, .column_kind(values))

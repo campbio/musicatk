@@ -66,8 +66,9 @@ combine_musica(...)
   naming the column and the class in each object, and pointing to
   `variants<-` or `samp_annot<-`. `rbindlist()` would coerce it, losing
   data (a `Date` and a character date give `NA`). Integer and double,
-  character and factor, and columns that are all `NA` in an object are
-  compatible.
+  character and factor, and logical columns that are all `NA` in an
+  object are compatible (an all-`NA` column of another class, such as
+  character, would still set the class, so it is compared).
 - **Count tables.** Kept only when every object has a table of that name.
   - Others are dropped with one message naming each table and the
     objects (by position) that lack it.

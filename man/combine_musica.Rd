@@ -8,7 +8,7 @@ combine_musica(...)
 }
 \arguments{
 \item{...}{Two or more \code{\linkS4class{musica}} objects, or a single
-list of them.}
+list (or \code{SimpleList}) of them.}
 }
 \value{
 A \code{\linkS4class{musica}} object with the samples of all the

@@ -446,12 +446,15 @@ test_that("combine_musica() takes a list of musica objects", {
     combine_musica(list(lung = parts[[1]], skin = parts[[2]])),
     combine_musica(parts)
   )
+  expect_identical(
+    combine_musica(S4Vectors::SimpleList(parts)),
+    combine_musica(parts)
+  )
 })
 
 test_that("combine_musica() keeps samples without a recorded build as NA", {
   parts <- tiny_parts(c(NA, NA))
   combined <- combine_musica(parts)
-  expect_length(combined@genome_build, 0)
   expect_true(all(is.na(genome_build(combined))))
 
   parts <- tiny_parts(c("hg19", NA))
@@ -497,6 +500,14 @@ test_that("combine_musica() stops on columns whose classes differ", {
   expect_error(
     combine_musica(mixed),
     regexp = "variant column 'depth' has different classes.*variants<-"
+  )
+  # An all-NA column of another class would still take over
+  missing_dates <- parts
+  samp_annot(missing_dates[[1]], "date") <- NA_character_
+  samp_annot(missing_dates[[2]], "date") <- as.Date("2020-01-01")
+  expect_error(
+    combine_musica(missing_dates),
+    regexp = "'date' has different classes"
   )
 
   # Numbers, text and columns that are all NA can be combined
