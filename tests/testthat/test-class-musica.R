@@ -398,6 +398,9 @@ test_that("combine_musica() combines samples, variants, tables and builds", {
     c(rep(NA_integer_, nrow(variants(second))), variants(first)$depth)
   )
   expect_identical(samp_annot(combined)$group, c("b", NA))
+  expect_s3_class(samp_annot(combined), "data.frame")
+  expect_identical(rownames(samp_annot(combined)), c("1", "2"))
+  expect_identical(levels(samp_annot(combined)$Samples), samples)
   expect_identical(
     genome_build(combined),
     stats::setNames(c("hg38", "hg19"), samples)
@@ -433,6 +436,15 @@ test_that("combine_musica() takes a list of musica objects", {
   expect_identical(
     combine_musica(parts),
     combine_musica(parts[[1]], parts[[2]])
+  )
+  # Named objects, as arguments or in a list
+  expect_identical(
+    combine_musica(lung = parts[[1]], skin = parts[[2]]),
+    combine_musica(parts)
+  )
+  expect_identical(
+    combine_musica(list(lung = parts[[1]], skin = parts[[2]])),
+    combine_musica(parts)
   )
 })
 
@@ -475,6 +487,26 @@ test_that("combine_musica() stops on tables of the same name that differ", {
   table$SBS96@count_table <- counts
   tables(parts[[2]]) <- table
   expect_error(combine_musica(parts), regexp = "count table 'SBS96' differs")
+
+  # The annotation and the colors must match too
+  parts <- tiny_parts()
+  table <- tables(parts[[2]])
+  table$SBS96@color_mapping <- rev(table$SBS96@color_mapping)
+  tables(parts[[2]]) <- table
+  expect_error(combine_musica(parts), regexp = "count table 'SBS96' differs")
+  parts <- tiny_parts()
+  table <- tables(parts[[2]])
+  table$SBS96@annotation$context <- "NNN"
+  tables(parts[[2]]) <- table
+  expect_error(combine_musica(parts), regexp = "count table 'SBS96' differs")
+
+  # Tables that are dropped are named before the stop
+  table$Other <- table$SBS96
+  tables(parts[[2]]) <- table
+  expect_message(
+    expect_error(combine_musica(parts), regexp = "differs"),
+    regexp = "'Other' \\(not in object 1\\)"
+  )
 })
 
 test_that("combine_musica() drops tables in only some objects, and results", {
@@ -516,6 +548,20 @@ test_that("combine_musica() combines count-only and variant objects", {
     get_count_table(tables(combined)$SBS96)[, 2],
     counts[, 1]
   )
+  # The placeholder features of the count-only table are carried over
+  built <- tables(parts[[1]])$SBS96
+  table <- tables(combined)$SBS96
+  features <- get_count_features(table)
+  expect_identical(nrow(features), nrow(get_count_features(built)) + 1L)
+  expect_true(all(is.na(features[nrow(features), "mutation"])))
+  expect_length(
+    get_count_type(table),
+    length(get_count_type(built)) + length(get_count_type(
+      tables(count_only)$SBS96
+    ))
+  )
+  expect_identical(table@name, built@name)
+  expect_identical(table@description, built@description)
 })
 
 test_that("combine_musica() upgrades objects saved without genome_build", {

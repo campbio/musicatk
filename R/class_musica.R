@@ -303,7 +303,9 @@ combine_musica <- function(...) {
       stop("Argument ", i, " is not a musica object.")
     }
   }
-  objects <- lapply(objects, .update_musica)
+  # Unnamed, as c() on named Rle objects in .combine_count_table() would
+  # return a list
+  objects <- lapply(unname(objects), .update_musica)
 
   samples <- unlist(lapply(objects, sample_names))
   repeated <- unique(samples[duplicated(samples)])
@@ -332,13 +334,14 @@ combine_musica <- function(...) {
     )
   }
 
-  .message_dropped_results(objects)
+  count_tables <- .combine_tables(objects)
   musica <- new("musica",
     variants = variants,
-    count_tables = .combine_tables(objects),
+    count_tables = count_tables,
     sample_annotations = .combine_annotations(objects, samples),
     genome_build = builds
   )
+  .message_dropped_results(objects)
   return(.validate_musica(musica))
 }
 
@@ -368,15 +371,14 @@ combine_musica <- function(...) {
   table_names <- unique(unlist(lapply(objects, function(object) {
     names(object@count_tables)
   })))
-  combined <- list()
+  shared <- character()
   dropped <- character()
   for (name in table_names) {
     has_table <- vapply(objects, function(object) {
       name %in% names(object@count_tables)
     }, logical(1))
     if (all(has_table)) {
-      tables <- lapply(objects, function(object) object@count_tables[[name]])
-      combined[[name]] <- .combine_count_table(tables, name)
+      shared <- c(shared, name)
     } else {
       dropped <- c(dropped, paste0(
         "'", name, "' (not in object ",
@@ -384,11 +386,17 @@ combine_musica <- function(...) {
       ))
     }
   }
+  # Before any table that differs stops the function
   if (length(dropped) > 0) {
     message(
       "These count tables are not in every object and were dropped: ",
       paste(dropped, collapse = ", "), "."
     )
+  }
+  combined <- list()
+  for (name in shared) {
+    tables <- lapply(objects, function(object) object@count_tables[[name]])
+    combined[[name]] <- .combine_count_table(tables, name)
   }
   return(combined)
 }
