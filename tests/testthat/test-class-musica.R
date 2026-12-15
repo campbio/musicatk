@@ -634,3 +634,48 @@ test_that("tables of combined hg19 and hg38 objects use each build (#302)", {
     )
   }
 })
+
+# Two objects on hg19 and hg38 combined with a count-only object
+with_count_only <- function() {
+  parts <- tiny_parts()
+  counts <- get_count_table(tables(parts[[1]])$SBS96)
+  colnames(counts) <- "count_only"
+  count_only <- create_musica_from_counts(counts, "SBS96")
+  combine_musica(parts[[1]], parts[[2]], count_only)
+}
+
+test_that("count-only samples don't stop work on several builds (#302)", {
+  combined <- with_count_only()
+  # They have no variants, so they need no build
+  expect_no_error(
+    add_flank_to_variants(combined, flank_start = 1, flank_end = 2,
+                          build_table = FALSE)
+  )
+  expect_identical(
+    is.na(variants(combined)$rflank_1_to_2),
+    rep(FALSE, nrow(variants(combined)))
+  )
+})
+
+test_that("combine_count_tables() takes tables with other features (#302)", {
+  combined <- with_count_only()
+  # The annotation columns of SBS96, so only the features differ
+  types_annotation <- data.frame(motif = "SBS", mutation = "SBS", context = "")
+  build_custom_table(combined, "Variant_Type", "Types",
+    data_factor = factor("SBS"), annotation_df = types_annotation
+  )
+  combine_count_tables(combined, c("SBS96", "Types"), "both")
+  both <- tables(combined)$both
+  expect_identical(
+    get_count_table(both),
+    rbind(
+      get_count_table(tables(combined)$SBS96),
+      get_count_table(tables(combined)$Types)
+    )
+  )
+  expect_identical(
+    nrow(get_count_features(both)),
+    nrow(get_count_features(tables(combined)$SBS96)) +
+      nrow(get_count_features(tables(combined)$Types))
+  )
+})

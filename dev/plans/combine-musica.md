@@ -97,6 +97,19 @@ combine_musica(...)
   `overwrite = TRUE` counts only the samples with variants, so samples
   without variants get zero counts. Not guarded against.
 
+## Changes to other functions
+
+*Added 2026-12-15, agreed with the maintainer after `/code-review`:*
+
+- `.build_groups()` (`R/load_data.R`): on samples on several builds, only
+  samples with no build that have rows (variants the function uses) stop
+  it. Count-only samples of a combined object have none, need no
+  reference, and stopped every table builder and annotation function.
+- `combine_count_tables()` (`R/table_utils.R`): `features` stacked with
+  `rbindlist(fill = TRUE)`, as in `combine_musica()`, so a combined table
+  that holds the count-only placeholder column can be combined with
+  others. Base `rbind()` stopped.
+
 ## Tests (`tests/testthat/test-class-musica.R`)
 
 Tiny objects split from the bundled data. Each test written first and
@@ -119,6 +132,9 @@ seen failing on its assertion.
   latter only, `NA` build for the count-only samples, the SBS96 table
   combined.
 - An object without the `genome_build` slot is upgraded.
+- A combined hg19 + hg38 + count-only object: `add_flank_to_variants()`
+  runs, and `combine_count_tables()` combines its SBS96 with a table
+  whose features have other columns.
 - End to end: `build_standard_table()` on a combined hg19 + hg38 object
   gives the same SBS96 counts as building each object's table on its own
   build (the BSgenome packages the #301 tests already use).
