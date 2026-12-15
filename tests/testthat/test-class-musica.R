@@ -458,10 +458,15 @@ test_that("combine_musica() keeps samples without a recorded build as NA", {
   expect_true(all(is.na(genome_build(combined))))
 
   parts <- tiny_parts(c("hg19", NA))
-  expect_identical(
-    unname(genome_build(combine_musica(parts))),
-    c("hg19", NA)
+  expect_message(
+    combined <- combine_musica(parts),
+    regexp = "variants in object 2 have no recorded genome build"
   )
+  expect_identical(unname(genome_build(combined)), c("hg19", NA))
+
+  # No message when no build is recorded, or for samples without variants
+  expect_no_message(combine_musica(tiny_parts(c(NA, NA))))
+  expect_no_message(combine_musica(tiny_parts()))
 })
 
 test_that("combine_musica() checks its inputs", {
@@ -580,7 +585,7 @@ test_that("combine_musica() combines count-only and variant objects", {
   parts <- tiny_parts(c("hg38", NA))
   counts <- get_count_table(tables(parts[[2]])$SBS96)
   count_only <- create_musica_from_counts(counts, "SBS96")
-  combined <- combine_musica(parts[[1]], count_only)
+  expect_no_message(combined <- combine_musica(parts[[1]], count_only))
   expect_identical(
     levels(variants(combined)$sample),
     sample_names(combined)
@@ -612,7 +617,10 @@ test_that("combine_musica() combines count-only and variant objects", {
 test_that("combine_musica() upgrades objects saved without genome_build", {
   parts <- tiny_parts(c("hg19", "hg38"))
   attr(parts[[1]], "genome_build") <- NULL
-  combined <- combine_musica(parts)
+  expect_message(
+    combined <- combine_musica(parts),
+    regexp = "object 1 have no recorded genome build"
+  )
   expect_identical(unname(genome_build(combined)), c(NA, "hg38"))
 })
 

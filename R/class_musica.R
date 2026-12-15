@@ -259,6 +259,12 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
 #' every object. Tables that only some objects have are dropped, with a
 #' message.
 #'
+#' Samples whose object records no genome build, such as objects saved by
+#' musicatk before version 2.7.34, have no build in the combined object
+#' either. When the other samples are on one build, functions that need a
+#' genome use that build for them too, so a message names such objects:
+#' set their build with \code{\link{genome_build}<-} if it differs.
+#'
 #' Stored results, such as discovered signatures and their exposures, are
 #' dropped, with a message. Run discovery or prediction again on the
 #' combined object.
@@ -349,6 +355,7 @@ combine_musica <- function(...) {
     genome_build = builds
   )
   .message_dropped_results(objects)
+  .message_missing_builds(objects)
   return(.validate_musica(musica))
 }
 
@@ -479,6 +486,30 @@ combine_musica <- function(...) {
   ))
   first@type <- do.call(c, lapply(tables, get_count_type))
   return(first)
+}
+
+# Say which objects have samples with variants but no recorded build, when
+# other samples have one: functions that need a genome use the one
+# recorded build for them (ADR 0005), which may not be theirs
+.message_missing_builds <- function(objects) {
+  missing <- vapply(objects, function(object) {
+    builds <- .stored_builds(object)
+    with_variants <- unique(as.character(variants(object)$sample))
+    anyNA(builds[with_variants])
+  }, logical(1))
+  recorded <- any(vapply(objects, function(object) {
+    !all(is.na(.stored_builds(object)))
+  }, logical(1)))
+  if (any(missing) && recorded) {
+    message(
+      "Some samples with variants in object ",
+      paste(which(missing), collapse = ", "), " have no recorded genome ",
+      "build. When only one build is recorded, functions that need a ",
+      "genome use it for them too. Set their build with genome_build<- ",
+      "if it differs."
+    )
+  }
+  invisible(missing)
 }
 
 # Say which stored results combine_musica() drops

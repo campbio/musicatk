@@ -41,6 +41,12 @@ same motifs, in the same order, and the same annotation and colors in
 every object. Tables that only some objects have are dropped, with a
 message.
 
+Samples whose object records no genome build, such as objects saved by
+musicatk before version 2.7.34, have no build in the combined object
+either. When the other samples are on one build, functions that need a
+genome use that build for them too, so a message names such objects:
+set their build with \code{\link{genome_build}<-} if it differs.
+
 Stored results, such as discovered signatures and their exposures, are
 dropped, with a message. Run discovery or prediction again on the
 combined object.

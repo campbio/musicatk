@@ -54,6 +54,12 @@ combine_musica(...)
   left empty ("not recorded"), as for `create_musica_from_counts()`;
   otherwise it holds one build per sample, named by sample. No message
   about mixed builds.
+  *Added 2026-12-15, agreed with the maintainer after `/code-review`:* a
+  message names the objects with samples that have variants but no
+  recorded build, when other samples have one. Under ADR 0005, when one
+  build is recorded, samples without one use it, so old hg19 data
+  combined with hg38 data would be read on hg38 without notice. The ADR's
+  rule is unchanged.
 - **Variants.** `data.table::rbindlist(use.names = TRUE, fill = TRUE)` of
   each object's variants, in object order; a column in only some objects
   is `NA` in the others. `sample` becomes a factor with the combined
@@ -127,7 +133,8 @@ seen failing on its assertion.
   fewer than two objects, a table whose motifs differ, columns whose
   classes differ (and the compatible pairs that don't stop).
 - Messages: a table in only some objects is dropped; stored results are
-  dropped.
+  dropped; samples with variants but no build next to recorded builds
+  (none when no build is recorded, or for count-only samples).
 - A count-only object combined with a variant object: variants from the
   latter only, `NA` build for the count-only samples, the SBS96 table
   combined.
