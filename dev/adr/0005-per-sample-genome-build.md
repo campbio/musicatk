@@ -82,6 +82,9 @@ entry per sample, named by sample.
   that need a reference use each sample's own build when the samples are
   on several; an argument for such samples still stops, and so do samples
   with no build among several. The decision above is unchanged.
+- *Update 2026-12-14 (#302, 2.7.37):* `combine_musica()` combines musica
+  objects and keeps the build of each sample, recording none when no
+  object records one. The decision above is unchanged.
 
 ## Alternatives considered
 

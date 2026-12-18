@@ -364,7 +364,11 @@ combine_count_tables <- function(musica, to_comb, name,
         comb_table,
         .align_count_columns(musica, get_count_table(tab[[comb]]), comb)
       )
-      comb_features <- rbind(comb_features, get_count_features(tab[[comb]]))
+      # Features of tables from combine_musica() can have other columns
+      comb_features <- as.data.frame(data.table::rbindlist(
+        list(comb_features, get_count_features(tab[[comb]])),
+        use.names = TRUE, fill = TRUE
+      ))
       comb_type <- c(comb_type, as.character(get_count_type(tab[[comb]])))
       comb_annotation <- rbind(comb_annotation, get_annot_tab(tab[[comb]]))
     }

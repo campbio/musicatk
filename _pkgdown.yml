@@ -43,13 +43,14 @@ reference:
   - '`extract_variants_from_vcf`'
   - '`extract_variants_from_vcf_file`'
 - title: musica objects
-  desc: Functions to create and subset musica objects
+  desc: Functions to create, combine and subset musica objects
   contents:
   - '`select_genome`'
   - '`supported_genomes`'
   - '`create_musica_from_variants`'  
   - '`create_musica_from_counts`' 
   - '`genome_build`'
+  - '`combine_musica`'
   - '`subset_musica_by_annotation`'
   - '`subset_musica_by_counts`'
   - '`subset_variant_by_type`'

@@ -200,7 +200,9 @@ supported_genomes <- function(strand_type = NULL) {
 # When the samples are on at most one build, this is one group of all
 # rows, with ref from .resolve_build(). When they are on several, it is one
 # group per build that has rows, in build order, with the build as ref;
-# then an argument, or samples with no recorded build, stop.
+# then an argument, or rows of samples with no recorded build, stop.
+# Samples with no build and no rows, such as the count-only samples of a
+# combine_musica() object, need no reference and don't stop it (#302).
 .build_groups <- function(musica, samples, arg, arg_name) {
   samples <- as.character(samples)
   stored <- .stored_builds(musica)
@@ -220,7 +222,8 @@ supported_genomes <- function(strand_type = NULL) {
       call. = FALSE
     )
   }
-  unknown <- names(stored)[is.na(stored)]
+  row_builds <- stored[samples]
+  unknown <- names(stored)[is.na(stored) & names(stored) %in% samples]
   if (length(unknown) > 0) {
     stop(
       length(unknown), ngettext(
@@ -233,7 +236,6 @@ supported_genomes <- function(strand_type = NULL) {
       call. = FALSE
     )
   }
-  row_builds <- stored[samples]
   groups <- lapply(builds, function(build) {
     list(ref = build, rows = which(row_builds == build))
   })

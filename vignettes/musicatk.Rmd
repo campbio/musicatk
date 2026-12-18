@@ -104,6 +104,27 @@ The last preprocessing step is to create an object with the variants and the gen
 musica <- create_musica_from_variants(x = variants, genome = g)
 ```
 
+## Combining musica objects
+Data from different studies can be put into one object with `combine_musica()`. Each sample keeps the genome build it was recorded with, so data called on hg19 can be combined with data called on hg38: later steps that need the genome use each sample's own build. Sample names must be unique across the objects. Count tables that every object has are combined, and stored results are dropped, so run discovery or prediction on the combined object.
+
+```{r combine_musica, message = FALSE}
+# Create a musica object from the lung tumors in the MAF file
+lung_musica <- create_musica_from_variants(x = maf_variants, genome = g)
+
+# Create another from the melanoma VCF files
+melanoma_variants <- extract_variants(melanoma_vcfs)
+melanoma_musica <- create_musica_from_variants(
+  x = melanoma_variants,
+  genome = g
+)
+
+# Combine them into one object
+combined_musica <- combine_musica(lung_musica, melanoma_musica)
+
+# Each sample keeps its genome build
+genome_build(combined_musica)
+```
+
 
 # Creating mutation count tables
 Motifs are the building blocks of mutational signatures. Motifs themselves are 

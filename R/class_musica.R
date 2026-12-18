@@ -232,6 +232,300 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
   return(result_list)
 }
 
+#' Combine musica objects
+#'
+#' Combines the samples of two or more musica objects into one, keeping the
+#' genome build recorded for each sample. Data called on different builds,
+#' for example TCGA calls on hg19 and other data on hg38, can then be
+#' annotated, counted and analyzed together: the functions that need a
+#' reference genome use each sample's own build (see
+#' \code{\link{genome_build}}).
+#'
+#' The samples are kept in the order given: those of the first object, then
+#' those of the second, and so on. Sample names must be unique across the
+#' objects. Samples that are in more than one object stop the function:
+#' rename them in the input data and create the objects again.
+#'
+#' Variants and sample annotations are stacked. A variant or annotation
+#' column that only some objects have is kept, with \code{NA} for the
+#' samples of the other objects. A column must have the same class in every
+#' object, such as \code{Date} or \code{logical}, though integer and
+#' double numbers, or text and factors, can be combined. Change a column
+#' with \code{\link{variants}<-} or \code{\link{samp_annot}<-} first.
+#'
+#' A count table is kept when every object has a table of that name, with
+#' the counts of all the samples side by side. Such a table must have the
+#' same motifs, in the same order, and the same annotation and colors in
+#' every object. Tables that only some objects have are dropped, with a
+#' message.
+#'
+#' Samples whose object records no genome build, such as objects saved by
+#' musicatk before version 2.7.34, have no build in the combined object
+#' either. When the other samples are on one build, functions that need a
+#' genome use that build for them too, so a message names such objects:
+#' set their build with \code{\link{genome_build}<-} if it differs.
+#'
+#' Stored results, such as discovered signatures and their exposures, are
+#' dropped, with a message. Run discovery or prediction again on the
+#' combined object.
+#'
+#' An object without variants, such as one from
+#' \code{\link{create_musica_from_counts}}, gives samples that have counts
+#' but no variants. Rebuilding a table of the combined object with
+#' \code{overwrite = TRUE} would give those samples zero counts.
+#'
+#' @param ... Two or more \code{\linkS4class{musica}} objects, or a single
+#' list (or \code{SimpleList}) of them.
+#' @return A \code{\linkS4class{musica}} object with the samples of all the
+#' objects.
+#' @seealso \code{\link{genome_build}} for the build of each sample.
+#' @examples
+#' # Create a musica object from the lung tumors in a MAF file
+#' lung_maf <- system.file("extdata", "public_TCGA_lung.maf",
+#'   package = "musicatk"
+#' )
+#' lung_variants <- extract_variants_from_maf_file(lung_maf)
+#' g <- select_genome("hg38")
+#' lung_musica <- create_musica_from_variants(lung_variants, g)
+#'
+#' # Create another from the melanoma VCF files
+#' melanoma_vcfs <- list.files(system.file("extdata", package = "musicatk"),
+#'   pattern = "SKCM.*vcf$", full.names = TRUE
+#' )
+#' melanoma_variants <- extract_variants(melanoma_vcfs)
+#' melanoma_musica <- create_musica_from_variants(melanoma_variants, g)
+#'
+#' # Combine them; each sample keeps its genome build
+#' combined_musica <- combine_musica(lung_musica, melanoma_musica)
+#' genome_build(combined_musica)
+#' @export
+combine_musica <- function(...) {
+  objects <- list(...)
+  if (length(objects) == 1 &&
+        (inherits(objects[[1]], "list") || methods::is(objects[[1]], "List"))) {
+    objects <- as.list(objects[[1]])
+  }
+  if (length(objects) < 2) {
+    stop("'...' must be two or more musica objects, or a list of them.")
+  }
+  for (i in seq_along(objects)) {
+    if (!methods::is(objects[[i]], "musica")) {
+      stop("Argument ", i, " is not a musica object.")
+    }
+  }
+  # Unnamed, as c() on named Rle objects in .combine_count_table() would
+  # return a list
+  objects <- lapply(unname(objects), .update_musica)
+
+  samples <- unlist(lapply(objects, sample_names))
+  repeated <- unique(samples[duplicated(samples)])
+  if (length(repeated) > 0) {
+    stop(
+      "These sample names are in more than one object: ",
+      .some_names(repeated), ". Rename them in the input data and create ",
+      "the objects again."
+    )
+  }
+
+  builds <- stats::setNames(
+    unname(unlist(lapply(objects, .stored_builds))), samples
+  )
+  if (all(is.na(builds))) {
+    builds <- character(0)
+  }
+
+  variant_tables <- lapply(objects, variants)
+  .check_column_classes(variant_tables, "variant", "variants<-")
+  variants <- data.table::rbindlist(variant_tables,
+    use.names = TRUE, fill = TRUE
+  )
+  if ("sample" %in% colnames(variants)) {
+    data.table::set(variants,
+      j = "sample",
+      value = factor(as.character(variants$sample), levels = samples)
+    )
+  }
+
+  annot <- .combine_annotations(objects, samples)
+  count_tables <- .combine_tables(objects)
+  musica <- new("musica",
+    variants = variants,
+    count_tables = count_tables,
+    sample_annotations = annot,
+    genome_build = builds
+  )
+  .message_dropped_results(objects)
+  .message_missing_builds(objects)
+  return(.validate_musica(musica))
+}
+
+# The sample annotations of 'objects' stacked, with NA for columns that
+# only some have. An object without annotations gives only its sample names.
+.combine_annotations <- function(objects, samples) {
+  annotations <- lapply(objects, function(object) {
+    annot <- object@sample_annotations
+    if (nrow(annot) == 0) {
+      annot <- data.frame(Samples = sample_names(object))
+    }
+    annot$Samples <- as.character(annot$Samples)
+    annot
+  })
+  .check_column_classes(annotations, "sample annotation", "samp_annot<-")
+  annot <- as.data.frame(
+    data.table::rbindlist(annotations, use.names = TRUE, fill = TRUE)
+  )
+  annot$Samples <- factor(annot$Samples, levels = samples)
+  rownames(annot) <- NULL
+  return(annot)
+}
+
+# Stop when a column of 'tables' (the variants or sample annotations of
+# each object) has classes that rbindlist() would coerce, losing data, such
+# as Date and character. Integer and double, character and factor, and
+# logical columns that are all NA are compatible. 'what' names the columns and
+# 'setter' the function that changes them.
+.check_column_classes <- function(tables, what, setter) {
+  columns <- unique(unlist(lapply(tables, colnames)))
+  for (column in columns) {
+    kinds <- character()
+    classes <- character()
+    for (i in seq_along(tables)) {
+      values <- tables[[i]][[column]]
+      # rbindlist() promotes an all-NA logical column without loss, but
+      # takes the class of an all-NA column of another class
+      if (is.null(values) || (is.logical(values) && all(is.na(values)))) {
+        next
+      }
+      kinds <- c(kinds, .column_kind(values))
+      classes <- c(classes, paste0(class(values)[1], " (object ", i, ")"))
+    }
+    if (length(unique(kinds)) > 1) {
+      stop(
+        "The ", what, " column '", column, "' has different classes in ",
+        "the objects: ", paste(classes, collapse = ", "), ". Make them the ",
+        "same with ", setter, " and combine the objects again."
+      )
+    }
+  }
+  invisible(TRUE)
+}
+
+# The kind of a column for .check_column_classes(): text and numbers are
+# one kind each, other classes are their own
+.column_kind <- function(values) {
+  if (is.character(values) || is.factor(values)) {
+    return("text")
+  }
+  if (is.numeric(values)) {
+    return("number")
+  }
+  return(class(values)[1])
+}
+
+# The count tables that every object in 'objects' has, each with the counts
+# of all the samples side by side. Tables that only some have are dropped,
+# with a message.
+.combine_tables <- function(objects) {
+  table_names <- unique(unlist(lapply(objects, function(object) {
+    names(object@count_tables)
+  })))
+  shared <- character()
+  dropped <- character()
+  for (name in table_names) {
+    has_table <- vapply(objects, function(object) {
+      name %in% names(object@count_tables)
+    }, logical(1))
+    if (all(has_table)) {
+      shared <- c(shared, name)
+    } else {
+      dropped <- c(dropped, paste0(
+        "'", name, "' (not in object ",
+        paste(which(!has_table), collapse = ", "), ")"
+      ))
+    }
+  }
+  # Before any table that differs stops the function
+  if (length(dropped) > 0) {
+    message(
+      "These count tables are not in every object and were dropped: ",
+      paste(dropped, collapse = ", "), "."
+    )
+  }
+  combined <- list()
+  for (name in shared) {
+    tables <- lapply(objects, function(object) object@count_tables[[name]])
+    combined[[name]] <- .combine_count_table(tables, name)
+  }
+  return(combined)
+}
+
+# One count table from the tables of the same name in several objects: the
+# counts side by side, and the per-variant features and types stacked, with
+# NA for feature columns that only some tables have
+.combine_count_table <- function(tables, name) {
+  first <- tables[[1]]
+  for (table in tables[-1]) {
+    same <- identical(dim(table@count_table)[1], dim(first@count_table)[1]) &&
+      identical(rownames(table@count_table), rownames(first@count_table)) &&
+      identical(table@annotation, first@annotation) &&
+      identical(table@color_variable, first@color_variable) &&
+      identical(table@color_mapping, first@color_mapping)
+    if (!same) {
+      stop(
+        "The count table '", name, "' differs between the objects: its ",
+        "motifs, annotation or colors don't match. Drop it or rebuild it ",
+        "in each object before combining."
+      )
+    }
+  }
+  first@count_table <- do.call(cbind, lapply(tables, get_count_table))
+  # Count-only tables hold a placeholder, so feature columns can differ
+  first@features <- as.data.frame(data.table::rbindlist(
+    lapply(tables, get_count_features),
+    use.names = TRUE, fill = TRUE
+  ))
+  first@type <- do.call(c, lapply(tables, get_count_type))
+  return(first)
+}
+
+# Say which objects have samples with variants but no recorded build, when
+# other samples have one: functions that need a genome use the one
+# recorded build for them (ADR 0005), which may not be theirs
+.message_missing_builds <- function(objects) {
+  missing <- vapply(objects, function(object) {
+    builds <- .stored_builds(object)
+    with_variants <- unique(as.character(variants(object)$sample))
+    anyNA(builds[with_variants])
+  }, logical(1))
+  recorded <- any(vapply(objects, function(object) {
+    !all(is.na(.stored_builds(object)))
+  }, logical(1)))
+  if (any(missing) && recorded) {
+    message(
+      "Some samples with variants in object ",
+      paste(which(missing), collapse = ", "), " have no recorded genome ",
+      "build. When only one build is recorded, functions that need a ",
+      "genome use it for them too. Set their build with genome_build<- ",
+      "if it differs."
+    )
+  }
+  invisible(missing)
+}
+
+# Say which stored results combine_musica() drops
+.message_dropped_results <- function(objects) {
+  results <- unique(unlist(lapply(objects, function(object) {
+    names(object@result_list)
+  })))
+  if (length(results) > 0) {
+    message(
+      "Results were dropped: ", paste0("'", results, "'", collapse = ", "),
+      ". Run discovery or prediction again on the combined object."
+    )
+  }
+  invisible(results)
+}
+
 # Values of one sample annotation column, matched by name to 'samples'
 # (for example the columns of an exposure matrix)
 .annot_for_samples <- function(musica, annotation, samples) {
