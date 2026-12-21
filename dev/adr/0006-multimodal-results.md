@@ -1,8 +1,8 @@
 # 0006. Store multimodal signature models as a joint object linked to per-modality results
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-21
-- **Deciders:** Joshua D. Campbell (maintainer), pending
+- **Deciders:** Joshua D. Campbell (maintainer), 2026-12-21 (#309)
 
 ## Context
 
