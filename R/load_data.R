@@ -1767,6 +1767,224 @@ add_result <- function(signatures, exposures, musica, result_name,
   }
 }
 
+#' Add a multimodal model to a musica object
+#'
+#' Stores a model fitted jointly on several modalities, such as SBS96, DBS78
+#' and IND83. The signatures and exposures of each modality are stored as an
+#' ordinary \linkS4class{result_model} under \code{model_id}, so plotting,
+#' COSMIC comparison, clustering, UMAP and differential analysis work on each
+#' modality as for any other model. The parameters that belong to no single
+#' modality, such as correlations between signatures of different
+#' modalities, are stored in a \linkS4class{multimodal_model}, read with
+#' \code{\link{get_multimodal}}. The per-modality models of a multimodal
+#' model can only be replaced together, with \code{overwrite = TRUE}.
+#'
+#' @param musica A \linkS4class{musica} object to add the model to.
+#' @param result_name Name of the result list entry to store the model in.
+#' @param model_id Name of the model, used for the multimodal model and for
+#' its model in each modality.
+#' @param method The method used to fit the model, such as \code{"motive"}.
+#' @param signatures A list of matrices or data.frames of motifs by
+#' signatures, named by modality.
+#' @param exposures A list of matrices or data.frames of signatures by
+#' samples, with the same names as \code{signatures}, in the same order. The
+#' row names of each must be the signature names of its modality. The
+#' column names must be sample names of \code{musica} (all or some of them),
+#' the same for every modality; columns are put in
+#' \code{\link{sample_names}} order.
+#' @param signature_map A data.frame with the character columns
+#' \code{label}, \code{modality} and \code{signature}, linking the joint
+#' parameters to the signatures of each modality (see
+#' \linkS4class{multimodal_model}). If \code{NULL}, each signature is its own
+#' label, named \code{"<modality>:<signature>"}. Default \code{NULL}.
+#' @param other_parameters A named list or \code{SimpleList} of joint
+#' parameters. Default \code{S4Vectors::SimpleList()}.
+#' @param sample_parameters A named list or \code{SimpleList} of joint
+#' parameters with samples as columns; columns are put in
+#' \code{\link{sample_names}} order. Default \code{S4Vectors::SimpleList()}.
+#' @param credible_intervals A list or \code{SimpleList} of credible
+#' intervals, named by parameter, each \code{list(lower, upper, probs)}.
+#' Default \code{S4Vectors::SimpleList()}.
+#' @param diagnostics A named list or \code{SimpleList} of fit diagnostics.
+#' Default \code{S4Vectors::SimpleList()}.
+#' @details The list arguments can be plain lists. Note that
+#' \code{SimpleList()} takes a lone list argument as its entries, so a
+#' \code{SimpleList} with a single interval or data.frame is written
+#' \code{SimpleList(list(name = value))}.
+#' @param fit_settings A named list of the settings used for the fit.
+#' Default \code{list()}.
+#' @param overwrite If \code{TRUE}, a model already stored at
+#' \code{model_id} in \code{result_name}, multimodal or in one of the
+#' modalities, is replaced; a multimodal model is removed from all of its
+#' modalities. If \code{FALSE}, an existing \code{model_id} is an error.
+#' Default \code{FALSE}.
+#' @return The \linkS4class{musica} object with the model added
+#' @seealso \linkS4class{multimodal_model}, \link{get_multimodal},
+#' \link{add_result}
+#' @examples
+#' data(res)
+#' # Signatures and exposures of an SBS96 model, as one modality
+#' sbs_signatures <- signatures(res, "result", "SBS96", "res")
+#' sbs_exposures <- exposures(res, "result", "SBS96", "res")
+#' # A made-up second modality with two signatures over four motifs
+#' toy_signatures <- matrix(c(0.7, 0.1, 0.1, 0.1, 0.1, 0.2, 0.3, 0.4),
+#'   nrow = 4, dimnames = list(paste0("motif", 1:4), c("Sig1", "Sig2"))
+#' )
+#' toy_exposures <- matrix(10, nrow = 2, ncol = ncol(sbs_exposures),
+#'   dimnames = list(c("Sig1", "Sig2"), colnames(sbs_exposures))
+#' )
+#' # Store both modalities as one joint model
+#' res <- add_multimodal_result(res,
+#'   result_name = "result", model_id = "joint_example", method = "example",
+#'   signatures = list(SBS96 = sbs_signatures, TOY = toy_signatures),
+#'   exposures = list(SBS96 = sbs_exposures, TOY = toy_exposures)
+#' )
+#' get_multimodal(res, "result", "joint_example")
+#' @export
+add_multimodal_result <- function(musica, result_name, model_id, method,
+                                  signatures, exposures,
+                                  signature_map = NULL,
+                                  other_parameters = S4Vectors::SimpleList(),
+                                  sample_parameters = S4Vectors::SimpleList(),
+                                  credible_intervals = S4Vectors::SimpleList(),
+                                  diagnostics = S4Vectors::SimpleList(),
+                                  fit_settings = list(),
+                                  overwrite = FALSE) {
+  if (!methods::is(musica, "musica")) {
+    stop("'musica' must be a musica object.")
+  }
+  strings <- list(
+    result_name = result_name, model_id = model_id, method = method
+  )
+  for (arg in names(strings)) {
+    if (!.is_single_string(strings[[arg]])) {
+      stop("'", arg, "' must be a single non-empty string.")
+    }
+  }
+  if (!isTRUE(overwrite) && !isFALSE(overwrite)) {
+    stop("'overwrite' must be TRUE or FALSE.")
+  }
+  is_plain_list <- function(x) is.list(x) && !is.data.frame(x)
+  # Plain lists of parameters become SimpleLists
+  as_simple_list <- function(x) {
+    if (is_plain_list(x)) S4Vectors::SimpleList(x) else x
+  }
+  other_parameters <- as_simple_list(other_parameters)
+  sample_parameters <- as_simple_list(sample_parameters)
+  credible_intervals <- as_simple_list(credible_intervals)
+  diagnostics <- as_simple_list(diagnostics)
+  modalities <- names(signatures)
+  if (!is_plain_list(signatures) || !is_plain_list(exposures) ||
+        is.null(modalities) || !.is_unique_strings(modalities) ||
+        !identical(names(exposures), modalities)) {
+    stop(
+      "'signatures' and 'exposures' must be lists named by modality, with ",
+      "the same names in the same order."
+    )
+  }
+
+  # Signatures and exposures of each modality, exposures in sample order
+  samples <- sample_names(musica)
+  for (modality in modalities) {
+    modality_signatures <- as.matrix(signatures[[modality]])
+    signature_names <- colnames(modality_signatures)
+    if (is.null(signature_names) || anyNA(signature_names) ||
+          !all(nzchar(signature_names))) {
+      stop(
+        "The signatures of modality '", modality, "' must have signature ",
+        "names as column names."
+      )
+    }
+    modality_exposures <- as.matrix(exposures[[modality]])
+    if (!identical(rownames(modality_exposures), signature_names)) {
+      stop(
+        "The exposures of modality '", modality, "' must have the signature ",
+        "names of its signatures as row names."
+      )
+    }
+    unknown <- .unknown_samples(colnames(modality_exposures), samples)
+    if (length(unknown) > 0) {
+      stop(
+        "The exposures of modality '", modality, "' have columns that are ",
+        "not samples: ", .head_items(unknown), "."
+      )
+    }
+    signatures[[modality]] <- modality_signatures
+    exposures[[modality]] <- .subset_sample_columns(
+      modality_exposures, samples
+    )
+  }
+  exposure_samples <- lapply(exposures, colnames)
+  if (!all(vapply(exposure_samples, identical, logical(1),
+                  exposure_samples[[1]]))) {
+    stop("The exposures of every modality must have the same samples.")
+  }
+
+  # Per-sample parameters and their intervals in sample order
+  interval_names <- names(credible_intervals)
+  for (name in names(sample_parameters)) {
+    columns <- colnames(sample_parameters[[name]])
+    if (is.null(columns)) {
+      next
+    }
+    unknown <- .unknown_samples(columns, samples)
+    if (length(unknown) > 0) {
+      stop(
+        "'sample_parameters' entry '", name, "' has columns that are not ",
+        "samples: ", .head_items(unknown), "."
+      )
+    }
+    sample_parameters[[name]] <- .subset_sample_columns(
+      sample_parameters[[name]], samples
+    )
+    if (name %in% interval_names) {
+      credible_intervals[[name]] <- .subset_interval(
+        credible_intervals[[name]], samples
+      )
+    }
+  }
+
+  if (is.null(signature_map)) {
+    signature_names <- lapply(signatures, colnames)
+    map_modalities <- rep(modalities, lengths(signature_names))
+    map_signatures <- unlist(signature_names, use.names = FALSE)
+    signature_map <- data.frame(
+      label = paste0(map_modalities, ":", map_signatures),
+      modality = map_modalities, signature = map_signatures,
+      stringsAsFactors = FALSE
+    )
+  } else if (!is.data.frame(signature_map)) {
+    stop("'signature_map' must be a data.frame.")
+  }
+
+  models <- lapply(modalities, function(modality) {
+    methods::new("result_model",
+      signatures = signatures[[modality]],
+      exposures = exposures[[modality]],
+      num_signatures = ncol(signatures[[modality]]),
+      model_id = model_id, modality = modality
+    )
+  })
+  names(models) <- modalities
+  joint <- methods::new("multimodal_model",
+    model_id = model_id, method = method, modalities = modalities,
+    signature_map = signature_map, other_parameters = other_parameters,
+    sample_parameters = sample_parameters,
+    credible_intervals = credible_intervals, diagnostics = diagnostics,
+    fit_settings = fit_settings
+  )
+  return(.store_multimodal(musica, result_name, joint, models, overwrite))
+}
+
+# The values of 'columns' that are not in 'samples'; missing column names
+# count as one unknown value
+.unknown_samples <- function(columns, samples) {
+  if (is.null(columns)) {
+    return("(no column names)")
+  }
+  return(setdiff(columns, samples))
+}
+
 
 
 .check_variant_genome <- function(dt, genome) {
