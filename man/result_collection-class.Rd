@@ -17,5 +17,8 @@ hyperparameters
 \item{\code{parameter}}{a list contains input parameters}
 
 \item{\code{hyperparameter}}{a list contains prior and tuning parameters}
+
+\item{\code{multimodal}}{joint models fitted on several modalities, keyed by model
+ID; see \linkS4class{multimodal_model}}
 }}
 

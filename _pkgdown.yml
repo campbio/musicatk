@@ -111,6 +111,16 @@ reference:
   - '`metrics`'
   - '`model_id`'
   - '`modality`'
+- title: Multimodal models
+  desc: Models fitted jointly on several modalities, such as SBS, DBS and indels
+  contents:
+  - '`multimodal_model-class`'
+  - '`add_multimodal_result`'
+  - '`get_multimodal`'
+  - '`sample_parameters`'
+  - '`signature_map`'
+  - '`diagnostics`'
+  - '`fit_settings`'
 - title: Visualization
   desc: Functions to identify signatures and exposures from mutation count tables
   contents:
