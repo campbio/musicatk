@@ -5,6 +5,8 @@
 #' @slot modality a list contains model results for different modality
 #' @slot parameter a list contains input parameters
 #' @slot hyperparameter a list contains prior and tuning parameters
+#' @slot multimodal joint models fitted on several modalities, keyed by model
+#' ID; see \linkS4class{multimodal_model}
 #' @importFrom S4Vectors SimpleList
 #' @exportClass result_collection
 #' @export
@@ -12,16 +14,20 @@ setClass("result_collection",
   slots = c(
     modality = "SimpleList",
     parameter = "list",
-    hyperparameter = "list"
+    hyperparameter = "list",
+    multimodal = "SimpleList"
   ),
   prototype = list(
     modality = SimpleList(),
     parameter = list(),
-    hyperparameter = list()
+    hyperparameter = list(),
+    multimodal = SimpleList()
   )
 )
 
-# Validity: each modality entry is a named list of result_model objects
+# Validity: each modality entry is a named list of result_model objects, and
+# each joint model is linked to its per-modality models. The collection
+# doesn't know its own name, so the messages call it "this result".
 .valid_result_collection <- function(object) {
   errors <- character()
   for (modality in names(object@modality)) {
@@ -43,6 +49,7 @@ setClass("result_collection",
       ))
     }
   }
+  errors <- c(errors, .multimodal_link_errors(object, "this result"))
   if (length(errors) == 0) TRUE else errors
 }
 
@@ -272,10 +279,9 @@ setMethod(
   }
 )
 
-# Put 'model' (a result_model) at 'model_id' in 'result_name' and 'modality'
-# of 'musica', replacing any model there in place, and return 'musica'. The
-# result_list entry and the modality are created when missing.
-.store_model <- function(musica, result_name, modality, model_id, model) {
+# Create the result_list entry 'result_name' of 'musica' and its 'modality'
+# when they are missing, and return 'musica'
+.ensure_collection <- function(musica, result_name, modality) {
   if (is.null(musica@result_list[[result_name]])) {
     musica@result_list[[result_name]] <- methods::new("result_collection",
       modality = S4Vectors::SimpleList(),
@@ -285,6 +291,104 @@ setMethod(
   if (is.null(musica@result_list[[result_name]]@modality[[modality]])) {
     musica@result_list[[result_name]]@modality[[modality]] <- list()
   }
+  return(musica)
+}
+
+# Put 'model' (a result_model) at 'model_id' in 'result_name' and 'modality'
+# of 'musica', replacing any model there in place, and return 'musica'. The
+# result_list entry and the modality are created when missing. A model that
+# is part of a multimodal model can't be replaced on its own.
+.store_model <- function(musica, result_name, modality, model_id, model) {
+  collection <- musica@result_list[[result_name]]
+  if (!is.null(collection) &&
+        !is.null(.joint_model_of(collection, modality, model_id))) {
+    stop(
+      "Model '", model_id, "' in modality '", modality, "' of result '",
+      result_name, "' is part of the multimodal model '", model_id,
+      "'. Replace the whole multimodal model instead, for example with ",
+      "add_multimodal_result(overwrite = TRUE)."
+    )
+  }
+  musica <- .ensure_collection(musica, result_name, modality)
   musica@result_list[[result_name]]@modality[[modality]][[model_id]] <- model
+  return(.validate_musica(musica))
+}
+
+# Put the multimodal model 'joint' and its per-modality result_models
+# 'models' (a list named by modality) at its model ID in 'result_name' of
+# 'musica', and return 'musica'. With 'overwrite = TRUE', a joint model of
+# the same ID is removed with all its per-modality models, and plain models
+# of the same ID in the new modalities are replaced. Works on a copy, so an
+# error leaves the caller's object unchanged.
+.store_multimodal <- function(musica, result_name, joint, models,
+                              overwrite) {
+  musica <- .update_musica(musica)
+  methods::validObject(joint)
+  id <- model_id(joint)
+  modalities <- modality(joint)
+  if (!identical(names(models), modalities)) {
+    stop(
+      "The models must be named by the modalities of the multimodal ",
+      "model, in the same order: ", paste(modalities, collapse = ", "), "."
+    )
+  }
+  is_model <- vapply(models, function(model) {
+    methods::is(model, "result_model") && identical(model@model_id, id)
+  }, logical(1))
+  if (!all(is_model)) {
+    stop("Every model must be a result_model with model_id '", id, "'.")
+  }
+
+  collection <- musica@result_list[[result_name]]
+  old_joint <- NULL
+  where <- character()
+  if (!is.null(collection)) {
+    joints <- .collection_multimodal(collection)
+    if (id %in% names(joints)) {
+      old_joint <- joints[[id]]
+      where <- "multimodal model"
+    }
+    in_modality <- vapply(modalities, function(modality) {
+      id %in% names(collection@modality[[modality]])
+    }, logical(1))
+    if (any(in_modality)) {
+      where <- c(where, paste("modality", modalities[in_modality]))
+    }
+  }
+  if (length(where) > 0 && !overwrite) {
+    stop(
+      "A model named '", id, "' already exists in result '", result_name,
+      "' (", paste(where, collapse = ", "), "). Use another 'model_id', ",
+      "or 'overwrite = TRUE' to replace it."
+    )
+  }
+
+  # Remove the old joint model and its per-modality models, which may be in
+  # other modalities than the new ones
+  if (!is.null(old_joint)) {
+    old_modalities <- if (methods::is(old_joint, "multimodal_model")) {
+      old_joint@modalities
+    } else {
+      character(0)
+    }
+    for (modality in old_modalities) {
+      old_models <- collection@modality[[modality]]
+      old_models[[id]] <- NULL
+      if (length(old_models) == 0) {
+        collection@modality[[modality]] <- NULL
+      } else {
+        collection@modality[[modality]] <- old_models
+      }
+    }
+    collection@multimodal[[id]] <- NULL
+    musica@result_list[[result_name]] <- collection
+  }
+
+  for (modality in modalities) {
+    musica <- .ensure_collection(musica, result_name, modality)
+    musica@result_list[[result_name]]@modality[[modality]][[id]] <-
+      models[[modality]]
+  }
+  musica@result_list[[result_name]]@multimodal[[id]] <- joint
   return(.validate_musica(musica))
 }
