@@ -1909,6 +1909,13 @@ add_multimodal_result <- function(musica, result_name, model_id, method,
         "not samples: ", .head_items(unknown, end = ".")
       )
     }
+    repeated <- .repeated(colnames(modality_exposures))
+    if (length(repeated) > 0) {
+      stop(
+        "The exposures of modality '", modality, "' have repeated ",
+        "columns: ", .head_items(repeated, end = ".")
+      )
+    }
     signatures[[modality]] <- modality_signatures
     exposures[[modality]] <- .subset_sample_columns(
       modality_exposures, samples
@@ -1932,6 +1939,12 @@ add_multimodal_result <- function(musica, result_name, model_id, method,
       stop(
         "'sample_parameters' entry '", name, "' has columns that are not ",
         "samples: ", .head_items(unknown, end = ".")
+      )
+    }
+    if (length(.repeated(columns)) > 0) {
+      stop(
+        "'sample_parameters' entry '", name, "' has repeated columns: ",
+        .head_items(.repeated(columns), end = ".")
       )
     }
     sample_parameters[[name]] <- .subset_sample_columns(
@@ -1974,6 +1987,11 @@ add_multimodal_result <- function(musica, result_name, model_id, method,
     fit_settings = fit_settings
   )
   return(.store_multimodal(musica, result_name, joint, models, overwrite))
+}
+
+# The values of 'x' that occur more than once
+.repeated <- function(x) {
+  return(unique(x[duplicated(x)]))
 }
 
 # The values of 'columns' that are not in 'samples'; missing column names

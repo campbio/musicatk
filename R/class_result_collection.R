@@ -312,21 +312,31 @@ setMethod(
   return(musica)
 }
 
+# Stop when the model 'model_id' in 'modality' of 'collection' (which may be
+# NULL) is part of a multimodal model, which can only be replaced whole.
+# 'result_name' is NULL when the caller doesn't know it.
+.stop_if_joint <- function(collection, result_name, modality, model_id) {
+  if (is.null(collection) ||
+        is.null(.joint_model_of(collection, modality, model_id))) {
+    return(invisible(NULL))
+  }
+  stop(
+    "Model '", model_id, "' in modality '", modality, "'",
+    if (!is.null(result_name)) paste0(" of result '", result_name, "'"),
+    " is part of the multimodal model '", model_id, "'. Replace the whole ",
+    "multimodal model instead, for example with ",
+    "add_multimodal_result(overwrite = TRUE)."
+  )
+}
+
 # Put 'model' (a result_model) at 'model_id' in 'result_name' and 'modality'
 # of 'musica', replacing any model there in place, and return 'musica'. The
 # result_list entry and the modality are created when missing. A model that
 # is part of a multimodal model can't be replaced on its own.
 .store_model <- function(musica, result_name, modality, model_id, model) {
-  collection <- musica@result_list[[result_name]]
-  if (!is.null(collection) &&
-        !is.null(.joint_model_of(collection, modality, model_id))) {
-    stop(
-      "Model '", model_id, "' in modality '", modality, "' of result '",
-      result_name, "' is part of the multimodal model '", model_id,
-      "'. Replace the whole multimodal model instead, for example with ",
-      "add_multimodal_result(overwrite = TRUE)."
-    )
-  }
+  .stop_if_joint(
+    musica@result_list[[result_name]], result_name, modality, model_id
+  )
   musica <- .ensure_collection(musica, result_name, modality)
   musica@result_list[[result_name]]@modality[[modality]][[model_id]] <- model
   return(.validate_musica(musica))

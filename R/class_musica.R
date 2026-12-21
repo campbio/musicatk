@@ -670,7 +670,8 @@ name_signatures <- function(musica, model_id, name_vector, modality = "SBS96",
     )
   }
   # Rename the signatures in the signature map of a multimodal model first:
-  # the exposures<- call below checks that the map and model match
+  # the exposures<- call below validates the object, which checks that the
+  # map and the model match
   musica <- .update_musica(musica)
   collection <- get_result_list_entry(musica, result_name)
   joint_id <- .joint_model_of(collection, modality, model_id)
@@ -682,9 +683,6 @@ name_signatures <- function(musica, model_id, name_vector, modality = "SBS96",
   }
   colnames(signatures(musica, result_name, modality, model_id)) <- name_vector
   rownames(exposures(musica, result_name, modality, model_id)) <- name_vector
-  if (!is.null(joint_id)) {
-    musica <- .validate_musica(musica)
-  }
 
   # Also update the caller's object in place, as before, when the argument
   # can be assigned to. Removing this in-place update is an API change

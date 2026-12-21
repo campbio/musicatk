@@ -169,9 +169,12 @@ setClass("multimodal_model",
 
 # Errors of the sample_parameters of a multimodal_model (rules V12, V13)
 .sample_parameter_errors <- function(sample_parameters) {
+  # A matrix with no columns, after subsetting to samples the model doesn't
+  # have, has no column names
   well_formed <- vapply(as.list(sample_parameters), function(value) {
     columns <- colnames(value)
-    is.matrix(value) && !is.null(columns) && .is_unique_strings(columns)
+    is.matrix(value) && (ncol(value) == 0 ||
+                           (!is.null(columns) && .is_unique_strings(columns)))
   }, logical(1))
   if (!all(well_formed)) {
     return(paste0(
@@ -423,7 +426,8 @@ setValidity("multimodal_model", .valid_multimodal_model)
 .rename_map_signatures <- function(joint, modality, old, new) {
   map <- joint@signature_map
   rows <- map$modality == modality
-  map$signature[rows] <- new[match(map$signature[rows], old)]
+  # as.character(): a factor would be stored as its integer codes
+  map$signature[rows] <- as.character(new)[match(map$signature[rows], old)]
   joint@signature_map <- map
   return(joint)
 }

@@ -990,6 +990,9 @@ setReplaceMethod(
     }
     models <- x@modality[[modality]]
     .check_model_exists(models, modality, model_id)
+    if (value != model_id) {
+      .stop_if_joint(x, NULL, modality, model_id)
+    }
     if (value != model_id && value %in% names(models)) {
       stop(
         "A model named '", value, "' already exists in modality '",
@@ -1117,6 +1120,9 @@ setReplaceMethod(
     }
     models <- x@modality[[modality]]
     .check_model_exists(models, modality, model_id)
+    if (value != modality) {
+      .stop_if_joint(x, NULL, modality, model_id)
+    }
     model <- models[[model_id]]
     modality(model) <- value
     if (value == modality) {

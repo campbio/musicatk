@@ -252,13 +252,15 @@ test_that("a joint model must match its per-modality models", {
   data(musica)
   m <- .toy_motive(musica)
   collection <- get_result_list_entry(m, "result")
-  # L3: moving the TOYA model away leaves the joint model without it
+  # Moving or renaming the TOYA model would leave the joint model without
+  # it (L3, tested below with a collection built whole)
   expect_error(
     modality(collection, "TOYA", "motive_toy") <- "TOYC",
-    regexp = paste0(
-      "'motive_toy' \\(result 'this result'\\): ",
-      "has no model in modality 'TOYA'"
-    )
+    regexp = "Model 'motive_toy' in modality 'TOYA' is part of the multimodal"
+  )
+  expect_error(
+    model_id(collection, "TOYA", "motive_toy") <- "other",
+    regexp = "Model 'motive_toy' in modality 'TOYA' is part of the multimodal"
   )
   # L4: a map signature missing from the model
   toya_signatures <- signatures(collection, "TOYA", "motive_toy")
@@ -383,7 +385,14 @@ test_that("one modality of a multimodal model can't be replaced alone", {
     regexp = "part of the multimodal model 'motive_toy'"
   )
   expect_error(model_id(m, "result", "TOYA", "motive_toy") <- "x",
-    regexp = "has no model in modality 'TOYA'"
+    regexp = "part of the multimodal model 'motive_toy'"
+  )
+  # Checked before any fitting
+  expect_error(
+    discover_signatures(m, "SBS96", num_signatures = 2,
+      model_id = "motive_toy", overwrite = TRUE
+    ),
+    regexp = "of result 'result' is part of the multimodal model"
   )
   # Other models in the same modality are unaffected
   m <- add_result(
@@ -619,7 +628,25 @@ test_that("add_multimodal_result() checks its inputs", {
   ))
   expect_identical(colnames(exposures(m, "result", "TOY", "joint")), samples)
 
+  repeated <- cbind(toy_exposures, toy_exposures[, 1, drop = FALSE])
+  expect_error(
+    add(
+      exposures = list(
+        SBS96 = cbind(sbs_exposures, sbs_exposures[, 1, drop = FALSE]),
+        TOY = repeated
+      )
+    ),
+    regexp = "modality 'SBS96' have repeated columns: TCGA"
+  )
+
   # Step 4
+  repeated_coverage <- matrix(1, nrow = 1, ncol = 2,
+    dimnames = list("coverage", samples[c(1, 1)])
+  )
+  expect_error(
+    add(sample_parameters = list(coverage = repeated_coverage)),
+    regexp = "'sample_parameters' entry 'coverage' has repeated columns"
+  )
   activity <- matrix(1, nrow = 1, ncol = 2,
     dimnames = list("activity", c("nobody", samples[1]))
   )
@@ -754,6 +781,35 @@ test_that(".store_multimodal() checks its models", {
   expect_identical(get_multimodal(stored, "result", "motive_toy"), joint)
 })
 
+test_that("subsetting to samples the joint model lacks keeps it valid", {
+  data(musica)
+  data(res)
+  samples <- sample_names(musica)
+  sbs_signatures <- signatures(res, "result", "SBS96", "res")
+  toy_signatures <- matrix(0.5, nrow = 2, ncol = 2,
+    dimnames = list(c("m1", "m2"), c("Sig1", "Sig2"))
+  )
+  first <- samples[1:3]
+  m <- add_multimodal_result(musica, "result", "joint",
+    method = "toy",
+    signatures = list(SBS96 = sbs_signatures, TOY = toy_signatures),
+    exposures = list(
+      SBS96 = exposures(res, "result", "SBS96", "res")[, first],
+      TOY = matrix(1, nrow = 2, ncol = 3, dimnames = list(
+        c("Sig1", "Sig2"), first
+      ))
+    ),
+    sample_parameters = list(coverage = matrix(1, nrow = 1, ncol = 3,
+      dimnames = list("coverage", first)
+    ))
+  )
+  samp_annot(m, "group") <- rep(c("a", "b"), c(3, 9))
+  sub <- subset_musica_by_annotation(m, "group", "b")
+  expect_true(methods::validObject(sub))
+  x <- get_multimodal(sub, "result", "joint")
+  expect_identical(ncol(sample_parameters(x, "coverage")), 0L)
+})
+
 test_that("invalid joint models are caught after renaming", {
   data(musica)
   m <- .toy_motive(musica)
@@ -761,6 +817,14 @@ test_that("invalid joint models are caught after renaming", {
     name_signatures(m, "motive_toy", c("X", "X"), modality = "TOYA"),
     regexp = "lists a signature more than once in a modality: TOYA/X"
   )
+  # A factor gives the same names as text. name_signatures() also changes
+  # its argument in place (#205), so use a copy.
+  renamed <- m
+  renamed <- name_signatures(renamed, "motive_toy", factor(c("Y", "X")),
+    modality = "TOYA"
+  )
+  map <- signature_map(get_multimodal(renamed, "result", "motive_toy"))
+  expect_identical(map$signature[map$modality == "TOYA"], c("Y", "X"))
   # The caller's object is unchanged
   expect_identical(
     colnames(signatures(m, "result", "TOYA", "motive_toy")),
