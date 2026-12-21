@@ -1,3 +1,6 @@
+#' @include class_result_collection.R
+NULL
+
 #' Object that contains results for a single model
 #'
 #' @slot signatures A matrix of signatures by mutational motifs
