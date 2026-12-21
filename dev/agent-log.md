@@ -876,3 +876,17 @@ pass `NULL` until the user changes the build, and show warnings as
 notifications, as the import tab does.
 
 Filed as #304; fixed in 2.7.36.
+
+## 2026-12-21 — Multimodal models and combine_predict_grid() (#309)
+
+Found while building the multimodal classes; not fixed there, since it is
+outside that spec.
+
+`combine_predict_grid()` (`R/discovery_prediction.R`, where it removes the
+combined `model_ids` from the modality) writes `@modality` directly and
+never validates the object. If one of those models is a modality of a
+multimodal model (ADR 0006), the joint model loses its per-modality model
+and the object is left invalid without an error; the next validating call
+then fails with a message about the joint model. It could refuse model IDs
+that belong to a joint model, as `.store_model()` does, or end with
+`.validate_musica()`.
