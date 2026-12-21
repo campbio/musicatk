@@ -269,12 +269,12 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
       }
     }
     # Collections saved before 2.7.38 have no joint models
-    if (methods::.hasSlot(collection, "multimodal")) {
-      for (id in names(collection@multimodal)) {
-        joint <- collection@multimodal[[id]]
-        if (methods::is(joint, "multimodal_model")) {
-          collection@multimodal[[id]] <- .subset_joint_samples(joint, samples)
-        }
+    joints <- .collection_multimodal(collection)
+    for (id in names(joints)) {
+      if (methods::is(joints[[id]], "multimodal_model")) {
+        collection@multimodal[[id]] <- .subset_joint_samples(
+          joints[[id]], samples
+        )
       }
     }
     result_list[[result_name]] <- collection
@@ -1268,9 +1268,8 @@ setMethod(
     collection <- musica@result_list[[result_name]]
     if (methods::is(collection, "result_collection") &&
           !methods::.hasSlot(collection, "multimodal")) {
-      methods::slot(collection, "multimodal", check = FALSE) <-
-        S4Vectors::SimpleList()
-      musica@result_list[[result_name]] <- collection
+      musica@result_list[[result_name]] <-
+        .update_result_collection(collection)
     }
   }
   return(musica)

@@ -29,6 +29,14 @@ library(musicatk)
   do.call(methods::new, c(list("multimodal_model"), args))
 }
 
+# The message of the error from 'expr', or "" when there is none
+.error_message <- function(expr) {
+  tryCatch({
+    expr
+    ""
+  }, error = conditionMessage)
+}
+
 test_that("a MOTIVE-like model is stored and read back", {
   data(musica)
   m <- .toy_motive(musica)
@@ -338,7 +346,8 @@ test_that("multimodal models are replaced only with overwrite = TRUE", {
   expect_identical(modality(get_multimodal(m4, "result", "motive_toy")),
     c("SBS96", "TOYB")
   )
-  expect_false("motive_toy" %in% names(get_modality(m4, "result", "TOYA")))
+  # TOYA held only the old model, so it is removed
+  expect_null(get_modality(m4, "result", "TOYA"))
   expect_true(methods::validObject(m4))
 
   # A plain model of the same ID is replaced
@@ -415,7 +424,13 @@ test_that("subsetting samples subsets per-sample parameters", {
   expect_true(methods::validObject(sub))
   x <- get_multimodal(sub, "result", "motet_toy")
   expect_identical(colnames(sample_parameters(x, "activity")), kept)
+  expect_identical(colnames(sample_parameters(x, "coverage")), kept)
   expect_identical(colnames(credible_intervals(x, "activity")$upper), kept)
+  for (modality in c("SBS96", "TOYA", "TOYB")) {
+    expect_identical(
+      colnames(exposures(sub, "result", modality, "motet_toy")), kept
+    )
+  }
 
   # An exposures interval of a result_model is subset too
   data(res)
@@ -627,5 +642,155 @@ test_that("add_multimodal_result() checks its inputs", {
   )
   expect_error(add(signature_map = bad_map),
     regexp = "the signatures of modality 'SBS96' don't match"
+  )
+})
+
+test_that("validity skips follow-on rules and shortens long lists", {
+  base_map <- data.frame(
+    label = c("L1", "L2", "L3"), modality = c("A", "A", "B"),
+    signature = c("S1", "S2", "S1"), stringsAsFactors = FALSE
+  )
+  # V5 to V8 are skipped when V4 fails
+  bad_map <- base_map
+  bad_map$modality[3] <- ""
+  message <- .error_message(.base_joint(
+    signature_map = bad_map, modalities = c("A", "B", "C")
+  ))
+  expect_match(message, "must have the character columns")
+  expect_no_match(message, "needs at least one row")
+  # V13 is skipped when V12 fails
+  message <- .error_message(.base_joint(
+    sample_parameters = S4Vectors::SimpleList(a = 1:2, b = 1:3)
+  ))
+  expect_match(message, "must be a matrix with unique sample names")
+  expect_no_match(message, "same column names in the same order")
+  # At most five items are listed
+  expect_error(.base_joint(modalities = c("A", "B", paste0("M", 1:6))),
+    regexp = "none for: M1, M2, M3, M4, M5, \\.\\.\\.$"
+  )
+  # Intervals must have the parameter's names
+  unnamed <- list(lower = c(0, 1, 2), upper = c(2, 3, 4), probs = c(0, 1))
+  expect_error(
+    .base_joint(credible_intervals = S4Vectors::SimpleList(list(
+      mu = unnamed
+    ))),
+    regexp = "Credible interval 'mu' must be a list"
+  )
+})
+
+test_that("link checks cover the joint models' names and validity", {
+  data(musica)
+  m <- .toy_motive(musica)
+  joint <- get_multimodal(m, "result", "motive_toy")
+  modalities <- S4Vectors::SimpleList(
+    SBS96 = get_modality(m, "result", "SBS96"),
+    TOYA = get_modality(m, "result", "TOYA")
+  )
+  # L1
+  expect_error(
+    methods::new("result_collection",
+      multimodal = S4Vectors::SimpleList(x = 1)
+    ),
+    regexp = "Multimodal model 'x' \\(result 'this result'\\): must be a"
+  )
+  # L2
+  expect_error(
+    methods::new("result_collection",
+      modality = modalities,
+      multimodal = S4Vectors::SimpleList(other = joint)
+    ),
+    regexp = "its model_id is 'motive_toy', not its name"
+  )
+  # Entries without names
+  expect_error(
+    methods::new("result_collection",
+      modality = modalities, multimodal = S4Vectors::SimpleList(joint)
+    ),
+    regexp = "must have unique, non-empty names"
+  )
+  # L4 to L6 are skipped when L3 fails
+  message <- .error_message(methods::new("result_collection",
+    modality = modalities[1],
+    multimodal = S4Vectors::SimpleList(motive_toy = joint)
+  ))
+  expect_match(message, "has no model in modality 'TOYA'")
+  expect_no_match(message, "signatures of modality")
+  # A valid collection
+  collection <- methods::new("result_collection",
+    modality = modalities,
+    multimodal = S4Vectors::SimpleList(motive_toy = joint)
+  )
+  expect_true(methods::validObject(collection))
+  expect_error(get_multimodal(get_result_list_entry(
+    .toy_motive(musica, model_id = "other"), "result"
+  ), "nope"), regexp = "in this result: other\\.")
+  data(res)
+  expect_error(get_multimodal(res, "result", "nope"),
+    regexp = "in this result: none\\."
+  )
+})
+
+test_that(".store_multimodal() checks its models", {
+  data(musica)
+  m <- .toy_motive(musica)
+  joint <- get_multimodal(m, "result", "motive_toy")
+  models <- list(
+    SBS96 = get_model(m, "result", "SBS96", "motive_toy"),
+    TOYA = get_model(m, "result", "TOYA", "motive_toy")
+  )
+  expect_error(
+    musicatk:::.store_multimodal(musica, "result", joint, rev(models), FALSE),
+    regexp = "must be named by the modalities .* same order: SBS96, TOYA\\."
+  )
+  wrong_id <- models
+  model_id(wrong_id$TOYA) <- "other"
+  expect_error(
+    musicatk:::.store_multimodal(musica, "result", joint, wrong_id, FALSE),
+    regexp = "Every model must be a result_model with model_id 'motive_toy'"
+  )
+  stored <- musicatk:::.store_multimodal(musica, "result", joint, models,
+    FALSE
+  )
+  expect_identical(get_multimodal(stored, "result", "motive_toy"), joint)
+})
+
+test_that("invalid joint models are caught after renaming", {
+  data(musica)
+  m <- .toy_motive(musica)
+  expect_error(
+    name_signatures(m, "motive_toy", c("X", "X"), modality = "TOYA"),
+    regexp = "lists a signature more than once in a modality: TOYA/X"
+  )
+  # The caller's object is unchanged
+  expect_identical(
+    colnames(signatures(m, "result", "TOYA", "motive_toy")),
+    c("Signature1", "Signature2")
+  )
+})
+
+test_that("old collections work with the collection setters", {
+  data(res)
+  collection <- result_list(res)[["result"]]
+  attr(collection, "multimodal") <- NULL
+  model_id(collection, "SBS96", "res") <- "res2"
+  expect_identical(names(get_modality(collection, "SBS96")), "res2")
+  expect_true(methods::.hasSlot(collection, "multimodal"))
+
+  collection <- result_list(res)[["result"]]
+  attr(collection, "multimodal") <- NULL
+  hyperparameter(collection) <- list(alpha = 1)
+  expect_identical(hyperparameter(collection), list(alpha = 1))
+
+  # name_signatures() on an old musica object
+  old <- res
+  results <- result_list(old)
+  results[["result"]] <- collection
+  # Set the slot directly: result_list<- would update the object
+  old@result_list <- results
+  new_names <- paste0("Sig", seq_len(num_signatures(old, "result", "SBS96",
+                                                    "res")))
+  old <- name_signatures(old, "res", new_names)
+  expect_identical(
+    colnames(signatures(old, "result", "SBS96", "res")), new_names
   )
 })

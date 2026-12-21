@@ -55,6 +55,25 @@ setClass("result_collection",
 
 setValidity("result_collection", .valid_result_collection)
 
+# Add the multimodal slot, holding no joint models, to a collection saved
+# before 2.7.38 (ADR 0006). Other collections are unchanged.
+.update_result_collection <- function(collection) {
+  if (!methods::.hasSlot(collection, "multimodal")) {
+    methods::slot(collection, "multimodal", check = FALSE) <-
+      S4Vectors::SimpleList()
+  }
+  return(collection)
+}
+
+# Update the collection as above, check that it is valid and return it.
+# Used by the replacement methods in place of validObject(), which fails on
+# a collection without the slot.
+.validate_collection <- function(collection) {
+  collection <- .update_result_collection(collection)
+  methods::validObject(collection)
+  return(collection)
+}
+
 #' @title Retrieve a specific modality entry from a musica or result_collection
 #' object
 #' @description  \code{modality} list contains model results for a modality
@@ -232,8 +251,7 @@ setReplaceMethod(
   signature = c("result_collection", "list"),
   definition = function(x, value) {
     x@hyperparameter <- value
-    methods::validObject(x)
-    return(x)
+    return(.validate_collection(x))
   }
 )
 

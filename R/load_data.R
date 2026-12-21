@@ -1906,7 +1906,7 @@ add_multimodal_result <- function(musica, result_name, model_id, method,
     if (length(unknown) > 0) {
       stop(
         "The exposures of modality '", modality, "' have columns that are ",
-        "not samples: ", .head_items(unknown), "."
+        "not samples: ", .head_items(unknown, end = ".")
       )
     }
     signatures[[modality]] <- modality_signatures
@@ -1931,7 +1931,7 @@ add_multimodal_result <- function(musica, result_name, model_id, method,
     if (length(unknown) > 0) {
       stop(
         "'sample_parameters' entry '", name, "' has columns that are not ",
-        "samples: ", .head_items(unknown), "."
+        "samples: ", .head_items(unknown, end = ".")
       )
     }
     sample_parameters[[name]] <- .subset_sample_columns(

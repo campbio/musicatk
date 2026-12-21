@@ -87,8 +87,7 @@ setValidity("result_model", .valid_result_model)
   .check_model_exists(models, modality, model_id)
   models[[model_id]] <- update(models[[model_id]])
   collection@modality[[modality]] <- models
-  methods::validObject(collection)
-  return(collection)
+  return(.validate_collection(collection))
 }
 
 # Replace one result_collection of a musica object with update(collection)
@@ -1000,8 +999,7 @@ setReplaceMethod(
     model_id(models[[model_id]]) <- value
     names(models)[names(models) == model_id] <- value
     x@modality[[modality]] <- models
-    methods::validObject(x)
-    return(x)
+    return(.validate_collection(x))
   }
 )
 
@@ -1145,8 +1143,7 @@ setReplaceMethod(
         x@modality[[modality]] <- models
       }
     }
-    methods::validObject(x)
-    return(x)
+    return(.validate_collection(x))
   }
 )
 

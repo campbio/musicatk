@@ -101,13 +101,14 @@ setClass("multimodal_model",
   !anyNA(x) && all(nzchar(x)) && anyDuplicated(x) == 0
 }
 
-# At most five items of 'x' for a message, with ", ..." when there are more
-.head_items <- function(x) {
+# At most five items of 'x' for a message, with ", ..." when there are more,
+# else followed by 'end', so a sentence doesn't end in "...."
+.head_items <- function(x, end = "") {
   items <- paste(utils::head(x, 5), collapse = ", ")
   if (length(x) > 5) {
-    items <- paste0(items, ", ...")
+    return(paste0(items, ", ..."))
   }
-  return(items)
+  return(paste0(items, end))
 }
 
 # TRUE when every entry of the list 'x' has a name (an empty list is fine)
@@ -135,14 +136,14 @@ setClass("multimodal_model",
   if (length(unknown) > 0) {
     errors <- c(errors, paste0(
       "'signature_map' has modalities that are not in 'modalities': ",
-      .head_items(unknown), "."
+      .head_items(unknown, end = ".")
     ))
   }
   without_rows <- setdiff(modalities, map$modality)
   if (length(without_rows) > 0) {
     errors <- c(errors, paste0(
       "Every modality needs at least one row in 'signature_map'; none for: ",
-      .head_items(without_rows), "."
+      .head_items(without_rows, end = ".")
     ))
   }
   duplicated_rows <- duplicated(map[, c("modality", "signature")])
@@ -191,14 +192,18 @@ setClass("multimodal_model",
 }
 
 # TRUE when 'interval' is list(lower, upper, probs) with 'lower' and 'upper'
-# shaped like 'parameter' and two increasing probabilities in [0, 1]
+# shaped and named like 'parameter' and two increasing probabilities in
+# [0, 1]. Names are required to match so the intervals can be subset and
+# reordered by sample with the parameter.
 .is_valid_interval <- function(interval, parameter) {
   if (!is.list(interval) ||
         !all(c("lower", "upper", "probs") %in% names(interval))) {
     return(FALSE)
   }
   same_shape <- function(x) {
-    identical(dim(x), dim(parameter)) && length(x) == length(parameter)
+    identical(dim(x), dim(parameter)) && length(x) == length(parameter) &&
+      identical(dimnames(x), dimnames(parameter)) &&
+      identical(names(x), names(parameter))
   }
   probs <- interval$probs
   same_shape(interval$lower) && same_shape(interval$upper) &&
@@ -217,15 +222,15 @@ setClass("multimodal_model",
   if (length(unknown) > 0) {
     errors <- c(errors, paste0(
       "'credible_intervals' has entries for parameters that don't exist: ",
-      .head_items(unknown), "."
+      .head_items(unknown, end = ".")
     ))
   }
   for (name in intersect(interval_names, names(parameters))) {
     if (!.is_valid_interval(intervals[[name]], parameters[[name]])) {
       errors <- c(errors, paste0(
         "Credible interval '", name, "' must be a list of 'lower' and ",
-        "'upper', each shaped like the parameter, and 'probs', two ",
-        "increasing probabilities between 0 and 1."
+        "'upper', each shaped and named like the parameter, and 'probs', ",
+        "two increasing probabilities between 0 and 1."
       ))
     }
   }
@@ -266,7 +271,7 @@ setClass("multimodal_model",
   if (length(in_both) > 0) {
     errors <- c(errors, paste0(
       "These names are in both 'other_parameters' and 'sample_parameters': ",
-      .head_items(in_both), "."
+      .head_items(in_both, end = ".")
     ))
   }
   errors <- c(errors, .sample_parameter_errors(sample_parameters))
@@ -363,14 +368,22 @@ setValidity("multimodal_model", .valid_multimodal_model)
   return(errors)
 }
 
-# Errors of the joint models of a result_collection: each must be a
+# Errors of the joint models of a result_collection: each must be a valid
 # multimodal_model named by its model_id, with a result_model of the same ID
 # in each of its modalities that matches its signature_map and samples.
 # Called by the validity methods of both result_collection and musica.
 .multimodal_link_errors <- function(collection, result_name) {
   joints <- .collection_multimodal(collection)
   errors <- character()
-  for (id in names(joints)) {
+  if (length(joints) > 0 &&
+        (is.null(names(joints)) || !.is_unique_strings(names(joints)))) {
+    errors <- c(errors, paste0(
+      "The multimodal models of result '", result_name, "' must have ",
+      "unique, non-empty names."
+    ))
+  }
+  ids <- unique(names(joints))
+  for (id in ids[!is.na(ids) & nzchar(ids)]) {
     prefix <- paste0(
       "Multimodal model '", id, "' (result '", result_name, "'): "
     )
@@ -384,6 +397,13 @@ setValidity("multimodal_model", .valid_multimodal_model)
         prefix, "its model_id is '", paste(joint@model_id, collapse = ", "),
         "', not its name."
       ))
+    }
+    # validObject() doesn't check objects nested in slots, so check the
+    # joint model itself, for example after its signatures were renamed
+    joint_errors <- .valid_multimodal_model(joint)
+    if (!isTRUE(joint_errors)) {
+      errors <- c(errors, paste0(prefix, joint_errors))
+      next
     }
     models <- lapply(joint@modalities, function(modality) {
       collection@modality[[modality]][[id]]
