@@ -497,7 +497,12 @@ test_that("objects saved before the multimodal slot still work", {
   results[["result"]] <- collection
   # Set the slot directly: result_list<- would update the object
   old@result_list <- results
-  expect_false(methods::.hasSlot(result_list(old)[["result"]], "multimodal"))
+  expect_false(methods::.hasSlot(old@result_list[["result"]], "multimodal"))
+  # The getters give updated collections, which print
+  expect_true(methods::.hasSlot(result_list(old)[["result"]], "multimodal"))
+  entry <- get_result_list_entry(old, "result")
+  expect_true(methods::.hasSlot(entry, "multimodal"))
+  expect_output(print(entry), "multimodal")
 
   expect_error(get_multimodal(collection, "motive_toy"),
     regexp = "was not found"
@@ -506,7 +511,7 @@ test_that("objects saved before the multimodal slot still work", {
     regexp = "was not found"
   )
   expect_true(methods::validObject(old))
-  updated <- BiocGenerics::updateObject(old)
+  updated <- S4Vectors::updateObject(old)
   expect_true(methods::.hasSlot(result_list(updated)[["result"]], "multimodal"))
   m <- .toy_motive(old)
   expect_s4_class(get_multimodal(m, "result", "motive_toy"), "multimodal_model")

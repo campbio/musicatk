@@ -1305,7 +1305,8 @@ setMethod(
   f = "result_list",
   signature = "musica",
   definition = function(object) {
-    return(object@result_list)
+    # Objects saved before 2.7.38 get the multimodal slot (ADR 0006)
+    return(.update_musica(object)@result_list)
   }
 )
 
@@ -1356,7 +1357,7 @@ setMethod(
   f = "get_result_list_entry",
   signature = c("musica", "character"),
   definition = function(object, result_name) {
-    return(object@result_list[[result_name]])
+    return(.update_musica(object)@result_list[[result_name]])
   }
 )
 
