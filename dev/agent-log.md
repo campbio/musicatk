@@ -902,8 +902,11 @@ built, on `devel` since 2026-12-18 and on PR #310:
   TCGAbiolinks (a Suggests, used by the Shiny app) imports from it, so
   TCGAbiolinks fails at lazy loading.
 
-PR #310 pins `cran::BH@1.90.0-1` and `cran::rvest@1.0.5` in the
-lint, pkgdown-check, R-CMD-check and test-coverage workflows, and installs
-rvest 1.0.5 first in bioccheck. Each pin is marked TEMPORARY. Remove them
+PR #310 installs BH 1.90.0-1 and rvest 1.0.5 from the CRAN archive in a
+step before `setup-r-dependencies` (Linux only) in the lint,
+pkgdown-check, R-CMD-check and test-coverage workflows, and sets
+`lockfile-create-lib` so pak keeps them; pak version refs such as
+`cran::BH@1.90.0-1` gave a "dependency conflict". The bioccheck workflow
+installs rvest 1.0.5 first. Each pin is marked TEMPORARY. Remove them
 once BiocParallel builds with the current BH and TCGAbiolinks no longer
 imports `%>%` from rvest.
