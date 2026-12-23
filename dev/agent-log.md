@@ -890,3 +890,20 @@ and the object is left invalid without an error; the next validating call
 then fails with a message about the joint model. It could refuse model IDs
 that belong to a joint model, as `.store_model()` does, or end with
 `.validate_musica()`.
+
+## 2026-12-22 — Temporary CI pins for BH and rvest (#310)
+
+CI on Linux failed while installing dependencies, before musicatk was
+built, on `devel` since 2026-12-18 and on PR #310:
+
+- BH 1.93.0-1 (CRAN, 2026-12-14) breaks the source build of BiocParallel
+  1.46.0, whose patched Boost interprocess headers no longer compile.
+- rvest 1.1.0 (CRAN, 2026-12-15) no longer re-exports `%>%`, which
+  TCGAbiolinks (a Suggests, used by the Shiny app) imports from it, so
+  TCGAbiolinks fails at lazy loading.
+
+PR #310 pins `cran::BH@1.90.0-1` and `cran::rvest@1.0.5` in the
+lint, pkgdown-check, R-CMD-check and test-coverage workflows, and installs
+rvest 1.0.5 first in bioccheck. Each pin is marked TEMPORARY. Remove them
+once BiocParallel builds with the current BH and TCGAbiolinks no longer
+imports `%>%` from rvest.

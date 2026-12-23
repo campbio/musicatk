@@ -44,6 +44,15 @@ jobs:
           base_pkgs <- rownames(installed.packages(priority = "base"))
           deps <- setdiff(deps[deps != ""], c("R", base_pkgs))
           pkgs <- c("BiocCheck", deps)
+          # TEMPORARY (2026-12-22): rvest 1.1.0 no longer re-exports %>%,
+          # which TCGAbiolinks imports, so install rvest 1.0.5 first; with
+          # update = FALSE it is kept. See dev/agent-log.md.
+          if (!requireNamespace("remotes", quietly = TRUE)) {
+            install.packages("remotes")
+          }
+          remotes::install_version("rvest", "1.0.5",
+            repos = BiocManager::repositories(), upgrade = "never"
+          )
           BiocManager::install(pkgs, ask = FALSE, update = FALSE)
           print(warnings())
           missing <- setdiff(pkgs, rownames(installed.packages()))
