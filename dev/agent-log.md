@@ -910,3 +910,24 @@ pkgdown-check, R-CMD-check and test-coverage workflows, and sets
 installs rvest 1.0.5 first. Each pin is marked TEMPORARY. Remove them
 once BiocParallel builds with the current BH and TCGAbiolinks no longer
 imports `%>%` from rvest.
+
+## 2026-12-23 — motive() work (#312)
+
+Found while building the test fixture for `motive()`; not fixed there,
+being outside that spec.
+
+`.create_count_table()` (`R/table_utils.R`), when `return_table = FALSE`,
+wraps the new table in a one-element list and then assigns that list with
+`tables(musica)[[name]] <- tab`, so the entry becomes a list rather than a
+`count_table`, and `tables<-` stops with "All objects in the list must be
+count tables." Every call with `return_table = FALSE` fails this way;
+`build_custom_table()` and `combine_count_tables()` should be checked for
+the same path. The fix is to assign the table itself (`tab`, not
+`list(tab)`), with a regression test. The MOTIVE fixture
+(`tests/testthat/helper-motive.R`) works around it with
+`return_table = TRUE`.
+
+The research code for MOTIVE (outside this repository,
+`source/cosine_similarity.R:156`) builds the correlation from its Cholesky
+factor with `crossprod(L)` (LᵀL); it should be `tcrossprod(L)` (L Lᵀ). Only
+its variational-inference comparisons use it. To pass to the authors.
