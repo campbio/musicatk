@@ -1,8 +1,8 @@
 # 0008. Keep optional posterior draws in multimodal_model
 
-- **Status:** Proposed
-- **Date:** 2026-12-22
-- **Deciders:** Joshua D. Campbell (maintainer)
+- **Status:** Accepted
+- **Date:** 2026-12-23
+- **Deciders:** Joshua D. Campbell (maintainer), 2026-12-23 (#312)
 
 ## Context
 

@@ -3,8 +3,8 @@
 - **Status:** approved by the maintainer on 2026-12-23. Not yet built.
 - **Issue:** #312 (ADR 0007 and 0008 proposal).
   Related: #206 (Stan prerequisites), #309 and PR #310 (the classes).
-- **ADRs:** `dev/adr/0007-stan-via-rstantools.md` (proposed) and
-  `dev/adr/0008-posterior-draws-in-multimodal-model.md` (proposed). Both
+- **ADRs:** `dev/adr/0007-stan-via-rstantools.md` (accepted 2026-12-23) and
+  `dev/adr/0008-posterior-draws-in-multimodal-model.md` (accepted 2026-12-23). Both
   must be accepted before any code is written.
 - **Branch:** `feature/motive`, from `campbio/devel` at `82ffc51`. This
   spec and the two ADR drafts are its first commit.

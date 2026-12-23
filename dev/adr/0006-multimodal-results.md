@@ -1,6 +1,6 @@
 # 0006. Store multimodal signature models as a joint object linked to per-modality results
 
-- **Status:** Accepted
+- **Status:** Accepted; extended by [ADR-0008](0008-posterior-draws-in-multimodal-model.md)
 - **Date:** 2026-12-21
 - **Deciders:** Joshua D. Campbell (maintainer), 2026-12-21 (#309)
 

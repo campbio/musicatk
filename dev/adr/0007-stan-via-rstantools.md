@@ -1,8 +1,8 @@
 # 0007. Fit MOTIVE with a Stan model compiled into musicatk through rstantools
 
-- **Status:** Proposed
-- **Date:** 2026-12-22
-- **Deciders:** Joshua D. Campbell (maintainer)
+- **Status:** Accepted
+- **Date:** 2026-12-23
+- **Deciders:** Joshua D. Campbell (maintainer), 2026-12-23 (#312)
 
 ## Context
 
