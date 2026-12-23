@@ -120,6 +120,8 @@ Collate:
     'kmeans.R'
     'load_data.R'
     'misc_functions.R'
+    'motive.R'
+    'motive_inference.R'
     'musicatk.R'
     'plot_exposures.R'
     'plot_heatmap.R'
