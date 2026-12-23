@@ -48,6 +48,15 @@ NULL
 #'   \code{"stan"}), \code{algorithm} (such as \code{"nuts"}), \code{seed}
 #'   and \code{versions} (a named character vector of package and engine
 #'   versions). Fitting functions add their own entries.
+#'   \item \code{draws}, empty unless a fitting function was asked to keep
+#'   posterior draws (such as \code{motive(keep_draws = TRUE)}):
+#'   \code{chain}, the chain each draw came from; \code{joint}, arrays of
+#'   joint parameters with the draw as first dimension, named like
+#'   \code{other_parameters} and \code{sample_parameters}; and
+#'   \code{modality}, for each modality, \code{signatures} (draws x motifs
+#'   x signatures) and \code{exposures} (draws x signatures x samples).
+#'   The draws are already aligned across chains. Subsetting samples and
+#'   \code{\link{name_signatures}} keep them in step.
 #' }
 #'
 #' @slot model_id The model identifier, shared with the model's
@@ -65,6 +74,8 @@ NULL
 #' of the parameters
 #' @slot diagnostics A named \code{SimpleList} of fit diagnostics
 #' @slot fit_settings A named list of the settings used for the fit
+#' @slot draws A \code{SimpleList} of posterior draws, empty unless they
+#' were kept (see Details)
 #' @seealso \code{\link{add_multimodal_result}}, \code{\link{get_multimodal}}
 #' @exportClass multimodal_model
 setClass("multimodal_model",
@@ -77,7 +88,8 @@ setClass("multimodal_model",
     sample_parameters = "SimpleList",
     credible_intervals = "SimpleList",
     diagnostics = "SimpleList",
-    fit_settings = "list"
+    fit_settings = "list",
+    draws = "SimpleList"
   ),
   prototype = list(
     model_id = character(0), method = character(0),
@@ -87,7 +99,8 @@ setClass("multimodal_model",
     sample_parameters = S4Vectors::SimpleList(),
     credible_intervals = S4Vectors::SimpleList(),
     diagnostics = S4Vectors::SimpleList(),
-    fit_settings = list()
+    fit_settings = list(),
+    draws = S4Vectors::SimpleList()
   )
 )
 
@@ -242,6 +255,80 @@ setClass("multimodal_model",
 
 # Validity: the structure shared by every joint model. Model-specific
 # parameters are not checked.
+# The draws of a joint model, or an empty SimpleList for a joint model saved
+# under 2.7.38, which has no 'draws' slot (ADR 0008). Every read of the slot
+# goes through this helper.
+.joint_draws <- function(joint) {
+  if (!methods::.hasSlot(joint, "draws")) {
+    return(S4Vectors::SimpleList())
+  }
+  return(joint@draws)
+}
+
+# Errors of the draws of a multimodal_model (rules V18 to V22), checked
+# only when there are draws. 'parameter_names' are the names of its
+# other_parameters and sample_parameters.
+.draws_errors <- function(draws, parameter_names, modalities) {
+  if (length(draws) == 0) {
+    return(character())
+  }
+  entries <- names(draws)
+  if (is.null(entries) || !"chain" %in% entries ||
+        !all(entries %in% c("chain", "joint", "modality"))) {
+    return(paste0(
+      "'draws' must have an entry 'chain' and may have 'joint' and ",
+      "'modality'; found: ",
+      .head_items(if (is.null(entries)) "no names" else entries, end = ".")
+    ))
+  }
+  chain <- draws$chain
+  if (!is.numeric(chain) || length(chain) == 0 || anyNA(chain) ||
+        any(chain != round(chain))) {
+    return("'draws$chain' must be a vector of chain numbers.")
+  }
+
+  errors <- character()
+  joint <- if ("joint" %in% entries) as.list(draws$joint) else list()
+  modality_draws <- if ("modality" %in% entries) {
+    as.list(draws$modality)
+  } else {
+    list()
+  }
+  arrays <- c(joint, unlist(lapply(modality_draws, as.list),
+                            recursive = FALSE))
+  has_rows <- vapply(arrays, function(x) {
+    (is.array(x) || is.matrix(x)) && dim(x)[1] == length(chain)
+  }, logical(1))
+  if (!all(has_rows)) {
+    errors <- c(errors, paste0(
+      "Every array in 'draws' must have one row per draw (",
+      length(chain), ")."
+    ))
+  }
+  unknown <- setdiff(names(joint), parameter_names)
+  if (length(joint) > 0 && (!.all_named(joint) || length(unknown) > 0)) {
+    errors <- c(errors, paste0(
+      "'draws$joint' has entries for parameters that don't exist: ",
+      .head_items(unknown, end = ".")
+    ))
+  }
+  entry_ok <- function(x) {
+    length(x) > 0 && .all_named(x) &&
+      all(names(x) %in% c("signatures", "exposures"))
+  }
+  modality_ok <- length(modality_draws) == 0 ||
+    (.all_named(modality_draws) &&
+       all(names(modality_draws) %in% modalities) &&
+       all(vapply(modality_draws, entry_ok, logical(1))))
+  if (!modality_ok) {
+    errors <- c(errors, paste0(
+      "'draws$modality' must be named by the model's modalities, each ",
+      "with 'signatures' and/or 'exposures'."
+    ))
+  }
+  return(errors)
+}
+
 .valid_multimodal_model <- function(object) {
   errors <- character()
   if (!.is_single_string(object@model_id)) {
@@ -289,6 +376,10 @@ setClass("multimodal_model",
   if (!.all_named(object@fit_settings)) {
     errors <- c(errors, "Every entry of 'fit_settings' must be named.")
   }
+  errors <- c(errors, .draws_errors(
+    .joint_draws(object),
+    c(names(other_parameters), names(sample_parameters)), modalities
+  ))
   if (length(errors) == 0) TRUE else errors
 }
 
@@ -368,6 +459,21 @@ setValidity("multimodal_model", .valid_multimodal_model)
       "exposures, in the same order."
     ))
   }
+  modality_draws <- .joint_draws(joint)$modality
+  for (modality in intersect(names(modality_draws), names(models))) {
+    model <- models[[modality]]
+    draws <- modality_draws[[modality]]
+    matches <- function(x, names) {
+      is.null(x) || identical(unname(dimnames(x)[2:3]), unname(names))
+    }
+    if (!matches(draws$signatures, dimnames(model@signatures)) ||
+          !matches(draws$exposures, dimnames(model@exposures))) {
+      errors <- c(errors, paste0(
+        "the draws of modality '", modality, "' don't match its model's ",
+        "signatures or samples."
+      ))
+    }
+  }
   return(errors)
 }
 
@@ -420,15 +526,34 @@ setValidity("multimodal_model", .valid_multimodal_model)
   return(errors)
 }
 
-# 'joint' with the signature_map's signatures of 'modality' renamed from
-# 'old' to 'new'. Labels don't change. The result is not validated, so it
-# can be used while the per-modality model is being renamed.
-.rename_map_signatures <- function(joint, modality, old, new) {
+# 'joint' with the signatures of 'modality' renamed from 'old' to 'new', in
+# its signature_map and in the dimnames of that modality's draws. Labels
+# don't change, so joint parameters and their draws don't either. The
+# result is not validated, so it can be used while the per-modality model
+# is being renamed.
+.rename_joint_signatures <- function(joint, modality, old, new) {
   map <- joint@signature_map
   rows <- map$modality == modality
   # as.character(): a factor would be stored as its integer codes
   map$signature[rows] <- as.character(new)[match(map$signature[rows], old)]
   joint@signature_map <- map
+
+  draws <- .joint_draws(joint)
+  modality_draws <- draws$modality[[modality]]
+  if (!is.null(modality_draws)) {
+    rename <- function(x, dim) {
+      dimnames(x)[[dim]] <- as.character(new)[match(dimnames(x)[[dim]], old)]
+      x
+    }
+    if (!is.null(modality_draws$signatures)) {
+      modality_draws$signatures <- rename(modality_draws$signatures, 3)
+    }
+    if (!is.null(modality_draws$exposures)) {
+      modality_draws$exposures <- rename(modality_draws$exposures, 2)
+    }
+    draws$modality[[modality]] <- modality_draws
+    joint@draws <- draws
+  }
   return(joint)
 }
 
@@ -786,9 +911,79 @@ setMethod(
   }
 )
 
+#' Posterior draws of a multimodal model
+#'
+#' Returns the posterior draws kept with a model fitted jointly on several
+#' modalities, such as by \code{\link{motive}} with
+#' \code{keep_draws = TRUE}. They are empty unless draws were kept.
+#'
+#' The draws are a \code{SimpleList} with the entries:
+#' \itemize{
+#'   \item \code{chain}: the chain each draw came from;
+#'   \item \code{joint}: arrays of joint parameters, such as \code{mu}
+#'   (draws x labels) or \code{correlation} (draws x labels x labels), with
+#'   the labels of \code{\link{signature_map}};
+#'   \item \code{modality}: for each modality, \code{signatures} (draws x
+#'   motifs x signatures) and \code{exposures} (draws x signatures x
+#'   samples).
+#' }
+#' The draws of all kept chains are stacked, and their signatures are
+#' already matched to the same labels, so they can be summarized directly,
+#' for example with \code{apply(draws$joint$correlation, c(2, 3), mean)}.
+#'
+#' @param x A \linkS4class{multimodal_model}, from
+#' \code{\link{get_multimodal}}.
+#' @param ... Other inputs
+#' @return A \code{SimpleList}, empty when no draws were kept
+#' @seealso \code{\link{motive}}, \linkS4class{multimodal_model}
+#' @export
+#' @examples
+#' data(res)
+#' # Store a toy two-modality model; it has no draws
+#' sbs_signatures <- signatures(res, "result", "SBS96", "res")
+#' sbs_exposures <- exposures(res, "result", "SBS96", "res")
+#' toy_signatures <- matrix(c(0.7, 0.1, 0.1, 0.1, 0.1, 0.2, 0.3, 0.4),
+#'   nrow = 4, dimnames = list(paste0("motif", 1:4), c("Sig1", "Sig2"))
+#' )
+#' toy_exposures <- matrix(10, nrow = 2, ncol = ncol(sbs_exposures),
+#'   dimnames = list(c("Sig1", "Sig2"), colnames(sbs_exposures))
+#' )
+#' res <- add_multimodal_result(res,
+#'   result_name = "result", model_id = "joint_example", method = "example",
+#'   signatures = list(SBS96 = sbs_signatures, TOY = toy_signatures),
+#'   exposures = list(SBS96 = sbs_exposures, TOY = toy_exposures)
+#' )
+#' # Get the joint model, then its draws
+#' joint <- get_multimodal(res, "result", "joint_example")
+#' posterior_draws(joint)
+setGeneric(
+  name = "posterior_draws",
+  def = function(x, ...) {
+    standardGeneric("posterior_draws")
+  }
+)
+
+#' @rdname posterior_draws
+setMethod(
+  f = "posterior_draws",
+  signature = "multimodal_model",
+  definition = function(x) {
+    return(.joint_draws(x))
+  }
+)
+
 # Names of the entries of 'x' for show(), or "none"
 .show_names <- function(x) {
   if (length(x) == 0) "none" else paste(names(x), collapse = ", ")
+}
+
+# The number of draws of 'draws' and their chains for show(), or "none"
+.show_draws <- function(draws) {
+  if (length(draws) == 0 || is.null(draws$chain)) {
+    return("none")
+  }
+  paste0(length(draws$chain), " (chains ",
+         paste(unique(draws$chain), collapse = ", "), ")")
 }
 
 setMethod("show", "multimodal_model", function(object) {
@@ -802,6 +997,7 @@ setMethod("show", "multimodal_model", function(object) {
     "sample_parameters: ", .show_names(object@sample_parameters), "\n",
     "credible_intervals: ", .show_names(object@credible_intervals), "\n",
     "diagnostics: ", .show_names(object@diagnostics), "\n",
+    "draws: ", .show_draws(.joint_draws(object)), "\n",
     sep = ""
   )
 })

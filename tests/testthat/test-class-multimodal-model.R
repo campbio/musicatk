@@ -863,3 +863,211 @@ test_that("old collections work with the collection setters", {
     colnames(signatures(old, "result", "SBS96", "res")), new_names
   )
 })
+
+# Posterior draws (ADR 0008) ------------------------------------------------
+
+# 'n' draws for the stored joint model 'model_id': copies of its stored
+# signatures, exposures, 'mu' (MOTIVE) and 'activity' (MOTET)
+.toy_draws <- function(musica, model_id, n = 3) {
+  joint <- get_multimodal(musica, "result", model_id)
+  repeat_draws <- function(x) {
+    if (is.null(dim(x))) {
+      return(array(rep(x, each = n), c(n, length(x)), list(NULL, names(x))))
+    }
+    array(rep(x, each = n), c(n, dim(x)), c(list(NULL), dimnames(x)))
+  }
+  modality_draws <- lapply(modality(joint), function(m) {
+    S4Vectors::SimpleList(list(
+      signatures = repeat_draws(signatures(musica, "result", m, model_id)),
+      exposures = repeat_draws(exposures(musica, "result", m, model_id))
+    ))
+  })
+  names(modality_draws) <- modality(joint)
+  joint_draws <- list()
+  if ("mu" %in% names(other_parameters(joint))) {
+    joint_draws$mu <- repeat_draws(other_parameters(joint, "mu"))
+  }
+  if ("activity" %in% names(sample_parameters(joint))) {
+    joint_draws$activity <- repeat_draws(sample_parameters(joint, "activity"))
+  }
+  S4Vectors::SimpleList(list(
+    chain = rep(1L, n), joint = S4Vectors::SimpleList(joint_draws),
+    modality = S4Vectors::SimpleList(modality_draws)
+  ))
+}
+
+test_that("a joint model can keep posterior draws", {
+  data(musica)
+  draws <- .toy_draws(.toy_motive(musica), "motive_toy")
+  m <- .toy_motive(musica, draws = draws)
+  joint <- get_multimodal(m, "result", "motive_toy")
+  expect_equal(posterior_draws(joint), draws)
+  expect_output(show(joint), "draws: 3 \\(chains 1\\)")
+  expect_output(
+    show(get_multimodal(.toy_motive(musica), "result", "motive_toy")),
+    "draws: none"
+  )
+  expect_length(
+    posterior_draws(get_multimodal(.toy_motive(musica), "result",
+                                   "motive_toy")),
+    0
+  )
+
+  # Draws given with samples in another order are put in sample order
+  shuffled <- draws
+  toya <- shuffled$modality$TOYA
+  toya$exposures <- toya$exposures[, , rev(sample_names(musica)),
+                                   drop = FALSE]
+  shuffled$modality$TOYA <- toya
+  m <- .toy_motive(musica, draws = shuffled)
+  stored <- posterior_draws(get_multimodal(m, "result", "motive_toy"))
+  expect_identical(dimnames(stored$modality$TOYA$exposures)[[3]],
+                   sample_names(musica))
+
+  unknown <- draws
+  toya <- unknown$modality$TOYA
+  dimnames(toya$exposures)[[3]][1] <- "nope"
+  unknown$modality$TOYA <- toya
+  expect_error(.toy_motive(musica, draws = unknown),
+    regexp = "The draws of 'TOYA' have samples that are not in the musica"
+  )
+})
+
+test_that("draws validity checks each rule", {
+  labels <- c("L1", "L2", "L3")
+  good <- S4Vectors::SimpleList(list(
+    chain = c(1L, 2L),
+    joint = S4Vectors::SimpleList(list(
+      mu = array(0, c(2, 3), list(NULL, labels))
+    )),
+    modality = S4Vectors::SimpleList(list(A = S4Vectors::SimpleList(list(
+      signatures = array(0.5, c(2, 2, 2))
+    ))))
+  ))
+  expect_s4_class(.base_joint(draws = good), "multimodal_model")
+
+  no_chain <- good
+  no_chain$chain <- NULL
+  expect_error(.base_joint(draws = no_chain),
+    regexp = "'draws' must have an entry 'chain' and may have 'joint'"
+  )
+  extra <- good
+  extra$other <- 1
+  expect_error(.base_joint(draws = extra),
+    regexp = "'draws' must have an entry 'chain'.*found: chain, joint"
+  )
+  for (bad in list(c(1, NA), "a", numeric(0), c(1.5, 2))) {
+    bad_chain <- good
+    bad_chain$chain <- bad
+    expect_error(.base_joint(draws = bad_chain),
+      regexp = "'draws\\$chain' must be a vector of chain numbers"
+    )
+  }
+  rows <- good
+  rows$joint$mu <- array(0, c(3, 3), list(NULL, labels))
+  expect_error(.base_joint(draws = rows),
+    regexp = "Every array in 'draws' must have one row per draw \\(2\\)"
+  )
+  not_array <- good
+  not_array$joint$mu <- 1:2
+  expect_error(.base_joint(draws = not_array),
+    regexp = "Every array in 'draws' must have one row per draw"
+  )
+  unknown <- good
+  unknown$joint <- S4Vectors::SimpleList(list(nope = array(0, c(2, 1))))
+  expect_error(.base_joint(draws = unknown),
+    regexp = "'draws\\$joint' has entries for parameters that don't exist: "
+  )
+  for (bad in list(
+    S4Vectors::SimpleList(list(C = S4Vectors::SimpleList(list(
+      signatures = array(0, c(2, 1, 1))
+    )))),
+    S4Vectors::SimpleList(list(A = S4Vectors::SimpleList(list(
+      other = array(0, c(2, 1, 1))
+    ))))
+  )) {
+    bad_modality <- good
+    bad_modality$modality <- bad
+    expect_error(.base_joint(draws = bad_modality),
+      regexp = "'draws\\$modality' must be named by the model's modalities"
+    )
+  }
+})
+
+test_that("draws must match their per-modality models", {
+  data(musica)
+  draws <- .toy_draws(.toy_motive(musica), "motive_toy")
+  renamed <- draws
+  toya <- renamed$modality$TOYA
+  dimnames(toya$signatures)[[3]] <- c("X", "Y")
+  renamed$modality$TOYA <- toya
+  expect_error(.toy_motive(musica, draws = renamed),
+    regexp = "the draws of modality 'TOYA' don't match its model"
+  )
+  motifs <- draws
+  toya <- motifs$modality$TOYA
+  dimnames(toya$signatures)[[2]][1] <- "z1"
+  motifs$modality$TOYA <- toya
+  expect_error(.toy_motive(musica, draws = motifs),
+    regexp = "the draws of modality 'TOYA' don't match its model"
+  )
+})
+
+test_that("subsetting samples subsets the draws", {
+  data(musica)
+  m <- .toy_motet(musica)
+  m <- .toy_motet(musica, draws = .toy_draws(m, "motet_toy"))
+  samp_annot(m, "group") <- rep(c("a", "b"), 6)
+  kept <- sample_names(m)[samp_annot(m)$group == "a"]
+  sub <- subset_musica_by_annotation(m, "group", "a")
+  expect_true(methods::validObject(sub))
+  draws <- posterior_draws(get_multimodal(sub, "result", "motet_toy"))
+  for (modality in c("SBS96", "TOYA", "TOYB")) {
+    expect_identical(dimnames(draws$modality[[modality]]$exposures)[[3]],
+                     kept)
+  }
+  expect_identical(dimnames(draws$joint$activity)[[3]], kept)
+  expect_identical(dim(draws$joint$activity), c(3L, 3L, length(kept)))
+})
+
+test_that("name_signatures() renames the draws", {
+  data(musica)
+  m <- .toy_motive(musica)
+  m <- .toy_motive(musica, draws = .toy_draws(m, "motive_toy"))
+  m <- name_signatures(m, "motive_toy", c("Clock", "APOBEC"),
+    modality = "TOYA"
+  )
+  draws <- posterior_draws(get_multimodal(m, "result", "motive_toy"))
+  expect_identical(dimnames(draws$modality$TOYA$signatures)[[3]],
+                   c("Clock", "APOBEC"))
+  expect_identical(dimnames(draws$modality$TOYA$exposures)[[2]],
+                   c("Clock", "APOBEC"))
+  expect_identical(colnames(draws$joint$mu)[4:5],
+                   c("TOYA:Signature1", "TOYA:Signature2"))
+  expect_true(methods::validObject(m))
+})
+
+test_that("joint models saved without the draws slot still work", {
+  data(musica)
+  m <- .toy_motive(musica)
+  collection <- result_list(m)[["result"]]
+  joints <- methods::slot(collection, "multimodal")
+  joint <- joints[["motive_toy"]]
+  attr(joint, "draws") <- NULL
+  expect_false(methods::.hasSlot(joint, "draws"))
+  joints[["motive_toy"]] <- joint
+  methods::slot(collection, "multimodal", check = FALSE) <- joints
+  old <- m
+  # Set the slot directly: result_list<- would update the object
+  old@result_list[["result"]] <- collection
+
+  expect_length(posterior_draws(joint), 0)
+  expect_output(show(joint), "draws: none")
+  expect_true(methods::validObject(old))
+  updated <- S4Vectors::updateObject(old)
+  expect_true(methods::.hasSlot(
+    get_multimodal(updated, "result", "motive_toy"), "draws"
+  ))
+  sub <- subset_musica_by_counts(old, "SBS96", 300)
+  expect_true(methods::validObject(sub))
+})

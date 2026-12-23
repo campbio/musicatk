@@ -56,11 +56,22 @@ setClass("result_collection",
 setValidity("result_collection", .valid_result_collection)
 
 # Add the multimodal slot, holding no joint models, to a collection saved
-# before 2.7.38 (ADR 0006). Other collections are unchanged.
+# before 2.7.38 (ADR 0006), and the draws slot to its joint models saved
+# under 2.7.38 (ADR 0008). Other collections are unchanged.
 .update_result_collection <- function(collection) {
   if (!methods::.hasSlot(collection, "multimodal")) {
     methods::slot(collection, "multimodal", check = FALSE) <-
       S4Vectors::SimpleList()
+  }
+  # Joint models saved under 2.7.38 have no 'draws' slot (ADR 0008)
+  joints <- collection@multimodal
+  for (id in names(joints)) {
+    joint <- joints[[id]]
+    if (methods::is(joint, "multimodal_model") &&
+          !methods::.hasSlot(joint, "draws")) {
+      methods::slot(joint, "draws", check = FALSE) <- S4Vectors::SimpleList()
+      collection@multimodal[[id]] <- joint
+    }
   }
   return(collection)
 }
@@ -342,6 +353,44 @@ setMethod(
   return(.validate_musica(musica))
 }
 
+# Where the model ID 'model_id' is already used in result 'result_name' of
+# 'musica', for a multimodal model of 'modalities': "multimodal model"
+# and/or "modality <m>" for each of 'modalities' that has a model of that
+# ID. Empty when it is free.
+.multimodal_conflicts <- function(musica, result_name, model_id,
+                                  modalities) {
+  collection <- musica@result_list[[result_name]]
+  if (is.null(collection)) {
+    return(character())
+  }
+  where <- character()
+  if (model_id %in% names(.collection_multimodal(collection))) {
+    where <- "multimodal model"
+  }
+  in_modality <- vapply(modalities, function(modality) {
+    model_id %in% names(collection@modality[[modality]])
+  }, logical(1))
+  if (any(in_modality)) {
+    where <- c(where, paste("modality", modalities[in_modality]))
+  }
+  return(where)
+}
+
+# Stop when the model ID 'model_id' is already used (see
+# .multimodal_conflicts())
+.stop_on_multimodal_conflicts <- function(musica, result_name, model_id,
+                                          modalities) {
+  where <- .multimodal_conflicts(musica, result_name, model_id, modalities)
+  if (length(where) > 0) {
+    stop(
+      "A model named '", model_id, "' already exists in result '",
+      result_name, "' (", paste(where, collapse = ", "), "). Use another ",
+      "'model_id', or 'overwrite = TRUE' to replace it."
+    )
+  }
+  return(invisible(NULL))
+}
+
 # Put the multimodal model 'joint' and its per-modality result_models
 # 'models' (a list named by modality) at its model ID in 'result_name' of
 # 'musica', and return 'musica'. With 'overwrite = TRUE', a joint model of
@@ -369,26 +418,14 @@ setMethod(
 
   collection <- musica@result_list[[result_name]]
   old_joint <- NULL
-  where <- character()
   if (!is.null(collection)) {
     joints <- .collection_multimodal(collection)
     if (id %in% names(joints)) {
       old_joint <- joints[[id]]
-      where <- "multimodal model"
-    }
-    in_modality <- vapply(modalities, function(modality) {
-      id %in% names(collection@modality[[modality]])
-    }, logical(1))
-    if (any(in_modality)) {
-      where <- c(where, paste("modality", modalities[in_modality]))
     }
   }
-  if (length(where) > 0 && !overwrite) {
-    stop(
-      "A model named '", id, "' already exists in result '", result_name,
-      "' (", paste(where, collapse = ", "), "). Use another 'model_id', ",
-      "or 'overwrite = TRUE' to replace it."
-    )
+  if (!overwrite) {
+    .stop_on_multimodal_conflicts(musica, result_name, id, modalities)
   }
 
   # Remove the old joint model and its per-modality models, which may be in

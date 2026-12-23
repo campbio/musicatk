@@ -17,6 +17,7 @@ add_multimodal_result(
   credible_intervals = S4Vectors::SimpleList(),
   diagnostics = S4Vectors::SimpleList(),
   fit_settings = list(),
+  draws = S4Vectors::SimpleList(),
   overwrite = FALSE
 )
 }
@@ -62,6 +63,13 @@ Default \code{S4Vectors::SimpleList()}.}
 
 \item{fit_settings}{A named list of the settings used for the fit.
 Default \code{list()}.}
+
+\item{draws}{A list or \code{SimpleList} of posterior draws, with the
+entries \code{chain}, \code{joint} and \code{modality} described in
+\linkS4class{multimodal_model}. The sample dimension of each modality's
+exposures draws, and of joint draws named in \code{sample_parameters},
+is put in \code{\link{sample_names}} order. Default
+\code{S4Vectors::SimpleList()}, no draws.}
 
 \item{overwrite}{If \code{TRUE}, a model already stored at
 \code{model_id} in \code{result_name}, multimodal or in one of the

@@ -1813,6 +1813,12 @@ add_result <- function(signatures, exposures, musica, result_name,
 #' \code{SimpleList(list(name = value))}.
 #' @param fit_settings A named list of the settings used for the fit.
 #' Default \code{list()}.
+#' @param draws A list or \code{SimpleList} of posterior draws, with the
+#' entries \code{chain}, \code{joint} and \code{modality} described in
+#' \linkS4class{multimodal_model}. The sample dimension of each modality's
+#' exposures draws, and of joint draws named in \code{sample_parameters},
+#' is put in \code{\link{sample_names}} order. Default
+#' \code{S4Vectors::SimpleList()}, no draws.
 #' @param overwrite If \code{TRUE}, a model already stored at
 #' \code{model_id} in \code{result_name}, multimodal or in one of the
 #' modalities, is replaced; a multimodal model is removed from all of its
@@ -1849,6 +1855,7 @@ add_multimodal_result <- function(musica, result_name, model_id, method,
                                   credible_intervals = S4Vectors::SimpleList(),
                                   diagnostics = S4Vectors::SimpleList(),
                                   fit_settings = list(),
+                                  draws = S4Vectors::SimpleList(),
                                   overwrite = FALSE) {
   if (!methods::is(musica, "musica")) {
     stop("'musica' must be a musica object.")
@@ -1957,6 +1964,46 @@ add_multimodal_result <- function(musica, result_name, model_id, method,
     }
   }
 
+  # Draws with their samples in sample order
+  draws <- as_simple_list(draws)
+  draw_samples <- function(x, name) {
+    if (!is.array(x) || length(dim(x)) < 2) {
+      return(x)
+    }
+    columns <- dimnames(x)[[length(dim(x))]]
+    if (is.null(columns)) {
+      return(x)
+    }
+    unknown <- .unknown_samples(columns, samples)
+    if (length(unknown) > 0) {
+      stop(
+        "The draws of '", name, "' have samples that are not in the ",
+        "musica object: ", .head_items(unknown, end = ".")
+      )
+    }
+    return(.subset_draw_samples(x, samples))
+  }
+  if (length(draws) > 0) {
+    modality_draws <- draws$modality
+    for (modality in names(modality_draws)) {
+      entry <- modality_draws[[modality]]
+      if (!is.null(entry$exposures)) {
+        entry$exposures <- draw_samples(entry$exposures, modality)
+        modality_draws[[modality]] <- entry
+      }
+    }
+    if (!is.null(modality_draws)) {
+      draws$modality <- modality_draws
+    }
+    joint_draws <- draws$joint
+    for (name in intersect(names(joint_draws), names(sample_parameters))) {
+      joint_draws[[name]] <- draw_samples(joint_draws[[name]], name)
+    }
+    if (!is.null(joint_draws)) {
+      draws$joint <- joint_draws
+    }
+  }
+
   if (is.null(signature_map)) {
     signature_names <- lapply(signatures, colnames)
     map_modalities <- rep(modalities, lengths(signature_names))
@@ -1984,7 +2031,7 @@ add_multimodal_result <- function(musica, result_name, model_id, method,
     signature_map = signature_map, other_parameters = other_parameters,
     sample_parameters = sample_parameters,
     credible_intervals = credible_intervals, diagnostics = diagnostics,
-    fit_settings = fit_settings
+    fit_settings = fit_settings, draws = draws
   )
   return(.store_multimodal(musica, result_name, joint, models, overwrite))
 }
