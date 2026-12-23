@@ -1,8 +1,7 @@
 # Spec: `motive()`, the MOTIVE model fitted with Stan
 
-- **Status:** design approved in chat by the maintainer on 2026-12-22;
-  this written spec awaits review. Not yet built.
-- **Issue:** to be opened for the ADR proposals (ADR 0007, 0008).
+- **Status:** approved by the maintainer on 2026-12-23. Not yet built.
+- **Issue:** #312 (ADR 0007 and 0008 proposal).
   Related: #206 (Stan prerequisites), #309 and PR #310 (the classes).
 - **ADRs:** `dev/adr/0007-stan-via-rstantools.md` (proposed) and
   `dev/adr/0008-posterior-draws-in-multimodal-model.md` (proposed). Both
@@ -714,8 +713,7 @@ On `.simulate_motive()` data. Keep the file under about 90 seconds.
 
 ## Workflow and checks
 
-1. Before code: the maintainer accepts ADRs 0007 and 0008 (after an issue
-   is opened for them, with the maintainer's go-ahead).
+1. Before code: the maintainer accepts ADRs 0007 and 0008 (#312).
 2. While developing: `make test-one FILTER=motive` and
    `FILTER=class-multimodal-model`. The discovery-prediction tests take
    about 10 minutes; run them only with the full suite.
@@ -728,7 +726,7 @@ On `.simulate_motive()` data. Keep the file under about 90 seconds.
    installed size (the compiled model); triage any other.
 6. Review: a fresh subagent checks the diff against this spec, then
    `/code-review`.
-7. Hand-off as in the standards. The PR says `Fixes #<ADR issue>` and
+7. Hand-off as in the standards. The PR says `Fixes #312` and
    "Part of #206".
 
 ## Done when
