@@ -876,3 +876,37 @@ pass `NULL` until the user changes the build, and show warnings as
 notifications, as the import tab does.
 
 Filed as #304; fixed in 2.7.36.
+
+## 2026-12-21 — Multimodal models and combine_predict_grid() (#309)
+
+Found while building the multimodal classes; not fixed there, since it is
+outside that spec.
+
+`combine_predict_grid()` (`R/discovery_prediction.R`, where it removes the
+combined `model_ids` from the modality) writes `@modality` directly and
+never validates the object. If one of those models is a modality of a
+multimodal model (ADR 0006), the joint model loses its per-modality model
+and the object is left invalid without an error; the next validating call
+then fails with a message about the joint model. It could refuse model IDs
+that belong to a joint model, as `.store_model()` does, or end with
+`.validate_musica()`.
+
+## 2026-12-22 — Temporary CI pins for BH and rvest (#310)
+
+CI on Linux failed while installing dependencies, before musicatk was
+built, on `devel` since 2026-12-18 and on PR #310:
+
+- BH 1.93.0-1 (CRAN, 2026-12-14) breaks the source build of BiocParallel
+  1.46.0, whose patched Boost interprocess headers no longer compile.
+- rvest 1.1.0 (CRAN, 2026-12-15) no longer re-exports `%>%`, which
+  TCGAbiolinks (a Suggests, used by the Shiny app) imports from it, so
+  TCGAbiolinks fails at lazy loading.
+
+PR #310 installs BH 1.90.0-1 and rvest 1.0.5 from the CRAN archive in a
+step before `setup-r-dependencies` (Linux only) in the lint,
+pkgdown-check, R-CMD-check and test-coverage workflows, and sets
+`lockfile-create-lib` so pak keeps them; pak version refs such as
+`cran::BH@1.90.0-1` gave a "dependency conflict". The bioccheck workflow
+installs rvest 1.0.5 first. Each pin is marked TEMPORARY. Remove them
+once BiocParallel builds with the current BH and TCGAbiolinks no longer
+imports `%>%` from rvest.

@@ -1,3 +1,9 @@
+# musicatk 2.7.38 (2026-12-21)
+* New class `multimodal_model` and function `add_multimodal_result()` to store models fitted jointly on several modalities, such as SBS, DBS and indels, for the upcoming MOTIVE model (#309, ADR 0006). Each modality's signatures and exposures are an ordinary model under the same model ID, so plotting, COSMIC comparison, clustering, UMAP and differential analysis work on each modality as before. The joint parameters, such as correlations between signatures of different modalities, are read with `get_multimodal()`, `other_parameters()`, `sample_parameters()`, `credible_intervals()`, `signature_map()`, `diagnostics()` and `fit_settings()`.
+  * Replacing one modality of a multimodal model on its own, with `discover_signatures()`, `predict_exposure()` or `add_result()` and `overwrite = TRUE`, stops; replace the whole multimodal model.
+  * `name_signatures()` on a modality of a multimodal model keeps the joint model's signature map in step. Subsetting samples also subsets the joint model's per-sample parameters, and the exposure credible intervals of any model.
+  * Objects saved with earlier versions work unchanged; `updateObject()` adds the new slot.
+
 # musicatk 2.7.37 (2026-12-14)
 * New function `combine_musica()` combines two or more musica objects into one, keeping the genome build recorded for each sample (#302, ADR 0005). Data called on different builds, such as hg19 and hg38, can then be annotated, counted and analyzed together, as each sample's own build is used. No existing results change.
   * The samples are kept in the order given. Sample names must be unique across the objects; samples in more than one object stop the function.

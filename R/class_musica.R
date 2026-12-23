@@ -39,6 +39,7 @@ setClass("musica",
 # count table has exactly these columns in this order, every stored model's
 # exposures have an ordered subset of them, every variant sample is one of
 # them, and the genome builds, when recorded, are named by them in order.
+# Every joint model is linked to its per-modality models.
 .valid_musica <- function(object) {
   errors <- character()
   samples <- sample_names(object)
@@ -101,6 +102,7 @@ setClass("musica",
         }
       }
     }
+    errors <- c(errors, .multimodal_link_errors(collection, result_name))
   }
 
   if (length(errors) == 0) TRUE else errors
@@ -206,6 +208,42 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
   return(musica)
 }
 
+# The columns of the matrix 'x' that are in 'samples', in that order
+.subset_sample_columns <- function(x, samples) {
+  return(x[, samples[samples %in% colnames(x)], drop = FALSE])
+}
+
+# A credible interval, list(lower, upper, probs), with the columns of
+# 'lower' and 'upper' subset to 'samples', in that order. Other values are
+# returned unchanged.
+.subset_interval <- function(interval, samples) {
+  is_sample_matrix <- function(x) is.matrix(x) && !is.null(colnames(x))
+  if (is.list(interval) && is_sample_matrix(interval$lower) &&
+        is_sample_matrix(interval$upper)) {
+    interval$lower <- .subset_sample_columns(interval$lower, samples)
+    interval$upper <- .subset_sample_columns(interval$upper, samples)
+  }
+  return(interval)
+}
+
+# The per-sample parameters of the joint model 'joint', and their credible
+# intervals, subset to 'samples'
+.subset_joint_samples <- function(joint, samples) {
+  sample_parameters <- joint@sample_parameters
+  intervals <- joint@credible_intervals
+  for (name in names(sample_parameters)) {
+    sample_parameters[[name]] <- .subset_sample_columns(
+      sample_parameters[[name]], samples
+    )
+    if (name %in% names(intervals)) {
+      intervals[[name]] <- .subset_interval(intervals[[name]], samples)
+    }
+  }
+  joint@sample_parameters <- sample_parameters
+  joint@credible_intervals <- intervals
+  return(joint)
+}
+
 .subset_result_list <- function(result_list, samples) {
   samples <- as.character(samples)
   for (result_name in names(result_list)) {
@@ -213,18 +251,30 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
     for (modality in names(collection@modality)) {
       for (model_id in names(collection@modality[[modality]])) {
         model <- collection@modality[[modality]][[model_id]]
-        exposures <- model@exposures
-        model@exposures <- exposures[,
-          samples[samples %in% colnames(exposures)],
-          drop = FALSE
-        ]
+        model@exposures <- .subset_sample_columns(model@exposures, samples)
         umap <- model@umap
         if (!is.null(rownames(umap))) {
           model@umap <- umap[samples[samples %in% rownames(umap)], ,
             drop = FALSE
           ]
         }
+        intervals <- model@credible_intervals
+        if ("exposures" %in% names(intervals)) {
+          intervals[["exposures"]] <- .subset_interval(
+            intervals[["exposures"]], samples
+          )
+          model@credible_intervals <- intervals
+        }
         collection@modality[[modality]][[model_id]] <- model
+      }
+    }
+    # Collections saved before 2.7.38 have no joint models
+    joints <- .collection_multimodal(collection)
+    for (id in names(joints)) {
+      if (methods::is(joints[[id]], "multimodal_model")) {
+        collection@multimodal[[id]] <- .subset_joint_samples(
+          joints[[id]], samples
+        )
       }
     }
     result_list[[result_name]] <- collection
@@ -611,12 +661,25 @@ name_signatures <- function(musica, model_id, name_vector, modality = "SBS96",
     model = model_id
   )
 
-  num_sigs <- length(colnames(signatures(result)))
+  old_names <- colnames(signatures(result))
+  num_sigs <- length(old_names)
   if (length(name_vector) != num_sigs) {
     stop(
       "Please provide a full list of signatures names (length = ",
       num_sigs, ")."
     )
+  }
+  # Rename the signatures in the signature map of a multimodal model first:
+  # the exposures<- call below validates the object, which checks that the
+  # map and the model match
+  musica <- .update_musica(musica)
+  collection <- get_result_list_entry(musica, result_name)
+  joint_id <- .joint_model_of(collection, modality, model_id)
+  if (!is.null(joint_id)) {
+    joint <- .rename_map_signatures(
+      get_multimodal(collection, joint_id), modality, old_names, name_vector
+    )
+    musica@result_list[[result_name]]@multimodal[[joint_id]] <- joint
   }
   colnames(signatures(musica, result_name, modality, model_id)) <- name_vector
   rownames(exposures(musica, result_name, modality, model_id)) <- name_vector
@@ -1191,11 +1254,21 @@ setMethod(
   return(stats::setNames(unname(builds), samples))
 }
 
-# Add the genome_build slot, recording no build, to an object saved by a
-# version of musicatk without it (ADR 0005). Other objects are unchanged.
+# Add the slots that objects saved by earlier versions of musicatk lack:
+# genome_build, recording no build (2.7.34, ADR 0005), and the multimodal
+# slot of each result_collection, holding no joint models (2.7.38, ADR
+# 0006). Other objects are unchanged.
 .update_musica <- function(musica) {
   if (!methods::.hasSlot(musica, "genome_build")) {
     methods::slot(musica, "genome_build", check = FALSE) <- character(0)
+  }
+  for (result_name in names(musica@result_list)) {
+    collection <- musica@result_list[[result_name]]
+    if (methods::is(collection, "result_collection") &&
+          !methods::.hasSlot(collection, "multimodal")) {
+      musica@result_list[[result_name]] <-
+        .update_result_collection(collection)
+    }
   }
   return(musica)
 }
@@ -1232,7 +1305,8 @@ setMethod(
   f = "result_list",
   signature = "musica",
   definition = function(object) {
-    return(object@result_list)
+    # Objects saved before 2.7.38 get the multimodal slot (ADR 0006)
+    return(.update_musica(object)@result_list)
   }
 )
 
@@ -1283,7 +1357,7 @@ setMethod(
   f = "get_result_list_entry",
   signature = c("musica", "character"),
   definition = function(object, result_name) {
-    return(object@result_list[[result_name]])
+    return(.update_musica(object)@result_list[[result_name]])
   }
 )
 

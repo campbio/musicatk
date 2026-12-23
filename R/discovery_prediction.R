@@ -26,6 +26,14 @@ NULL
   if (!is.character(model_id) || length(model_id) != 1 || is.na(model_id)) {
     stop("'model_id' must be a single string.")
   }
+  # Before any fitting, refuse to replace one modality of a multimodal
+  # model; .store_model() checks this again
+  if (overwrite) {
+    .stop_if_joint(
+      get_result_list_entry(musica, result_name), result_name, modality,
+      model_id
+    )
+  }
   existing <- .model_ids(musica, result_name, modality)
   if (!overwrite && model_id %in% existing) {
     stop(

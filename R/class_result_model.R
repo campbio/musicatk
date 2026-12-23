@@ -1,3 +1,6 @@
+#' @include class_result_collection.R
+NULL
+
 #' Object that contains results for a single model
 #'
 #' @slot signatures A matrix of signatures by mutational motifs
@@ -84,8 +87,7 @@ setValidity("result_model", .valid_result_model)
   .check_model_exists(models, modality, model_id)
   models[[model_id]] <- update(models[[model_id]])
   collection@modality[[modality]] <- models
-  methods::validObject(collection)
-  return(collection)
+  return(.validate_collection(collection))
 }
 
 # Replace one result_collection of a musica object with update(collection)
@@ -988,6 +990,9 @@ setReplaceMethod(
     }
     models <- x@modality[[modality]]
     .check_model_exists(models, modality, model_id)
+    if (value != model_id) {
+      .stop_if_joint(x, NULL, modality, model_id)
+    }
     if (value != model_id && value %in% names(models)) {
       stop(
         "A model named '", value, "' already exists in modality '",
@@ -997,8 +1002,7 @@ setReplaceMethod(
     model_id(models[[model_id]]) <- value
     names(models)[names(models) == model_id] <- value
     x@modality[[modality]] <- models
-    methods::validObject(x)
-    return(x)
+    return(.validate_collection(x))
   }
 )
 
@@ -1116,6 +1120,9 @@ setReplaceMethod(
     }
     models <- x@modality[[modality]]
     .check_model_exists(models, modality, model_id)
+    if (value != modality) {
+      .stop_if_joint(x, NULL, modality, model_id)
+    }
     model <- models[[model_id]]
     modality(model) <- value
     if (value == modality) {
@@ -1142,8 +1149,7 @@ setReplaceMethod(
         x@modality[[modality]] <- models
       }
     }
-    methods::validObject(x)
-    return(x)
+    return(.validate_collection(x))
   }
 )
 

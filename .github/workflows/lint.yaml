@@ -44,10 +44,32 @@ jobs:
         with:
           use-public-rspm: true
 
+      # TEMPORARY (2026-12-22): pin BH and rvest until upstream catches up.
+      # BH 1.93.0-1 breaks the BiocParallel 1.46.0 build, and rvest 1.1.0 no
+      # longer re-exports %>%, which TCGAbiolinks imports. Install the older
+      # versions first; lockfile-create-lib below makes pak keep them.
+      # See dev/agent-log.md.
+      - name: Pin BH and rvest (temporary)
+        if: steps.changed.outputs.files != '' && runner.os == 'Linux'
+        run: |
+          install.packages(c("cli", "glue", "httr", "lifecycle", "magrittr",
+            "rlang", "selectr", "tibble", "withr", "xml2"))
+          archive <- "https://cran.r-project.org/src/contrib/Archive"
+          install.packages(c(
+            file.path(archive, "BH", "BH_1.90.0-1.tar.gz"),
+            file.path(archive, "rvest", "rvest_1.0.5.tar.gz")
+          ), repos = NULL, type = "source")
+          stopifnot(
+            packageVersion("BH") == "1.90.0.1",
+            packageVersion("rvest") == "1.0.5"
+          )
+        shell: Rscript {0}
+
       - uses: r-lib/actions/setup-r-dependencies@v2
         if: steps.changed.outputs.files != ''
         with:
           extra-packages: any::lintr, local::.
+          lockfile-create-lib: '.libPaths()[1]'
           needs: lint
 
       - name: Lint changed files
