@@ -148,6 +148,7 @@ exportClasses(result_collection)
 exportClasses(result_model)
 exportClasses(single_benchmark)
 exportMethods(updateObject)
+import(Rcpp)
 import(dplyr)
 import(ggplot2)
 import(tidyr)
@@ -164,6 +165,7 @@ importFrom(IRanges,
 )
 importFrom(MASS,glm.nb)
 importFrom(NMF,nmf)
+importFrom(RcppParallel,RcppParallelLibs)
 importFrom(S4Vectors,
   Rle,
   SimpleList,
@@ -187,7 +189,16 @@ importFrom(dplyr,
 importFrom(lsei,nnls)
 importFrom(magrittr,"%>%")
 importFrom(matrixTests,row_kruskalwallis)
-importFrom(methods,is)
+importFrom(methods,
+  is,
+  new
+)
 importFrom(rlang,.data)
+importFrom(rstan,
+  sampling,
+  vb
+)
+importFrom(rstantools,rstan_config)
 importFrom(scales,pretty_breaks)
 importFrom(utils,capture.output)
+useDynLib(musicatk, .registration = TRUE)

@@ -66,7 +66,20 @@ Imports:
     Matrix (>= 1.6.1),
     scales,
     lsei,
-    withr
+    withr,
+    rstan (>= 2.26.0),
+    rstantools (>= 2.3.0),
+    RcppParallel (>= 5.0.1),
+    Rcpp (>= 1.0.0),
+    posterior,
+    clue
+LinkingTo:
+    BH (>= 1.66.0),
+    Rcpp (>= 1.0.0),
+    RcppEigen (>= 0.3.3.3.0),
+    RcppParallel (>= 5.0.1),
+    rstan (>= 2.26.0),
+    StanHeaders (>= 2.26.0)
 Suggests:
     TCGAbiolinks,
     shinyBS,
@@ -87,6 +100,8 @@ Suggests:
     shinyWidgets,
     cowplot
 VignetteBuilder: knitr
+SystemRequirements: GNU make
+Biarch: true
 Collate: 
     'annotate_variants.R'
     'benchmarking.R'
@@ -113,6 +128,7 @@ Collate:
     'plot_signatures.R'
     'plotting.R'
     'standard_tables.R'
+    'stanmodels.R'
     'table_utils.R'
     'test_data.R'
     'umap.R'

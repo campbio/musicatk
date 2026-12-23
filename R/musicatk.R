@@ -21,3 +21,13 @@ musicatk <- function(include_version = TRUE, theme = "yeti") {
   shiny::shinyOptions(theme = theme)
   shiny::runApp(app_dir, display.mode = "normal")
 }
+
+# Compiled code: the MOTIVE Stan model (inst/stan/motive.stan), built by
+# rstantools when the package is installed (ADR 0007)
+#' @useDynLib musicatk, .registration = TRUE
+#' @import Rcpp
+#' @importFrom methods new
+#' @importFrom rstan sampling vb
+#' @importFrom rstantools rstan_config
+#' @importFrom RcppParallel RcppParallelLibs
+NULL
