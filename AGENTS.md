@@ -38,13 +38,22 @@ visualization. A Shiny GUI in `inst/shiny` exposes the same workflow.
   downstream analysis
 - `R/plot_*.R`, `R/plotting.R`: visualization
 - `R/benchmarking.R`: benchmarking framework
+- `R/motive.R`, `R/motive_inference.R`: `motive()`, the MOTIVE model fitted
+  jointly across modalities with Stan, and its alignment, chain selection
+  and summaries (ADR 0007); results are multimodal models (ADR 0006, 0008)
+- `inst/stan/motive.stan`: the MOTIVE Stan model
 - `inst/shiny/`: Shiny app, `app.R` plus paired `ui_*.R` / `server_*.R` per
   tab. In scope for agents, under the standards' no-logic-in-the-app rule.
 - `inst/extdata/`: example VCF/MAF/count-table fixtures
 - `vignettes/musicatk.Rmd`: the package vignette
 - `vignettes/articles/`: pkgdown-only articles (not built by R CMD check)
 - `dev/agent-log.md`: findings awaiting triage into GitHub issues
-- Pure R: no `src/`, no Rcpp, no compilation step.
+- `dev/motive-validation/`: scripts (and their recorded output) checking
+  `motive.stan` against the research model; not run by `make test`
+- Compiled code: the Stan model only (ADR 0007). rstantools generates
+  `src/`, `R/stanmodels.R` and `configure` from `inst/stan/*.stan`; they
+  are committed and never hand-edited. After changing a `.stan` file, run
+  `Rscript -e 'rstantools::rstan_config()'` to regenerate them.
 
 **Naming.** Exported functions and arguments are snake_case (`.lintr`
 enforces snake_case). Internal helpers are prefixed with `.`. Code is
@@ -123,6 +132,16 @@ line), and `dev/claude-settings.json` adds deny rules for them too.
 - renv is local-only: `renv/`, `renv.lock` and `.Rprofile` are gitignored,
   so there is no shared lockfile to restore. A fresh worktree uses whatever
   R library the developer's setup provides.
+- Building needs a C++17 toolchain and about 3 GB of memory for the Stan
+  model (about 20 s on a recent Mac). `load_all()`, `make docs` and
+  `make test` compile `src/` on first use, and again when it changes.
+- `load_all()` (and so `make test` and `make test-one`) compiles at `-O0`,
+  where Stan runs about 20 times slower and the `motive()` tests take
+  minutes instead of seconds. Build an optimized copy once, and after each
+  change to `src/`: delete the compiled objects (`src/*.o`, `src/*.so`,
+  ignored by git), then run `Rscript -e 'pkgbuild::compile_dll(debug = FALSE)'`.
+  `load_all()` reuses it while it is up to date. `make coverage` builds
+  its own instrumented copy and stays slow.
 
 ## Related packages
 
