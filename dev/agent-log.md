@@ -927,6 +927,11 @@ the same path. The fix is to assign the table itself (`tab`, not
 (`tests/testthat/helper-motive.R`) works around it with
 `return_table = TRUE`.
 
+Filed as #313. Every caller in the package passes `return_table = TRUE`,
+so no user-facing function hits it. A second bug went into the same
+issue: the `NULL` defaults for the optional slots make an invalid
+`count_table`.
+
 The research code for MOTIVE (outside this repository,
 `source/cosine_similarity.R:156`) builds the correlation from its Cholesky
 factor with `crossprod(L)` (LᵀL); it should be `tcrossprod(L)` (L Lᵀ). Only
