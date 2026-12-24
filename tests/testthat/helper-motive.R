@@ -89,6 +89,35 @@
   ))
 }
 
+# Initial values at the true parameters of a .simulate_motive() result, in
+# the layout of motive.stan's parameters block, so NUTS can start near the
+# answer. 'scale' is the one passed to .simulate_motive(), whose exposures
+# have log-scale mean log(scale) - 0.125 and standard deviation 0.5.
+.motive_true_inits <- function(truth, scale) {
+  # Inverse of simplex_segments_lp(): the stick-breaking value of each motif
+  # but the last, for each signature in turn
+  psi_free <- unlist(lapply(truth$signatures, function(signatures) {
+    n_motifs <- nrow(signatures)
+    breaks <- seq_len(n_motifs - 1)
+    unlist(lapply(seq_len(ncol(signatures)), function(i) {
+      x <- signatures[, i]
+      stick <- 1 - c(0, cumsum(x))[breaks]
+      fraction <- pmin(pmax(x[breaks] / stick, 1e-12), 1 - 1e-12)
+      stats::qlogis(fraction) + log(n_motifs - breaks)
+    }))
+  }), use.names = FALSE)
+  log_exposures <- log(do.call(rbind, unname(truth$exposures)))
+  lower <- t(chol(truth$correlation))
+  n_signatures <- nrow(lower)
+  list(
+    Z = forwardsolve(lower, (log_exposures - log(scale) + 0.125) / 0.5),
+    mu = as.array(rep(scale, n_signatures)),
+    sigma = as.array(rep(sqrt(exp(0.25) - 1), n_signatures)),
+    L = unname(lower),
+    psi_free = as.array(psi_free)
+  )
+}
+
 # A hand-built chain, in the layout of motive_inference.R, for testing chain
 # selection without Stan: modality A (2 signatures over 4 motifs) and B (1
 # signature over 3 motifs), 2 samples, 'n' draws scattered around the

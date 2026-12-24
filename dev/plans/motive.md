@@ -670,10 +670,17 @@ On `.simulate_motive()` data. Keep the file under about 90 seconds.
 14. `overwrite`: a second `motive()` with the same ID stops before fitting
     (`regexp = "already exists"`, and fast); with `overwrite = TRUE` it
     replaces the model.
-15. Recovery: 60 samples, `k = c(SBS96 = 3, TOYA = 2)`, scale 500, ADVI with 2 runs (or NUTS,
-    whichever fits the time budget): every true signature has a matched
-    estimate with cosine > 0.9, and the true correlated pair has the
-    largest estimated off-diagonal correlation across modalities.
+15. Recovery: 60 samples, `k = c(SBS96 = 3, TOYA = 2)`, scale 500, NUTS
+    with 1 chain of 50 + 50 iterations and `max_treedepth = 6`, started at
+    the true values (`.motive_inits()` mocked): every true signature has a
+    matched estimate with cosine > 0.9, and the true correlated pair has
+    the largest estimated off-diagonal correlation across modalities.
+    (Amended 2026-12-24 with the maintainer: the first version used ADVI
+    with 2 runs, which passed only by luck of the seed. Only 2 of 8 seeds
+    cleared 0.9 under either rstan 2.32.7 or 2.39.1 (the worst SBS96 match
+    went as low as 0.26), while NUTS recovered every seed at 0.995 or
+    better. The
+    `motive()` docs now say ADVI does not work well for this model.)
 
 ## Docs, NEWS, version, pkgdown
 

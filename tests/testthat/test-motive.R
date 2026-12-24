@@ -562,9 +562,16 @@ test_that("motive() fits three modalities and replaces a model", {
 test_that("motive() recovers simulated signatures and correlation", {
   sim <- .simulate_motive(n_samples = 60, k = c(SBS96 = 3, TOYA = 2),
                           scale = 500, seed = 3)
+  # NUTS, because ADVI often misses these signatures. Starting at the true
+  # values lets a short run with a shallow tree depth check that the
+  # posterior stays there.
+  inits <- .motive_true_inits(sim$truth, scale = 500)
+  local_mocked_bindings(.motive_inits = function(priors, k, chains, seed) {
+    rep(list(inits), chains)
+  })
   m <- suppressWarnings(motive(sim$musica, c("SBS96", "TOYA"), c(3, 2),
-    algorithm = "advi", chains = 2, iter_sampling = 200,
-    control = list(advi_iter = 5000), verbose = FALSE
+    algorithm = "nuts", chains = 1, iter_warmup = 50, iter_sampling = 50,
+    control = list(max_treedepth = 6), verbose = FALSE
   ))
   for (modality in c("SBS96", "TOYA")) {
     estimate <- signatures(m, "result", modality, "motive_3_2")

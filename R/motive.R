@@ -703,7 +703,10 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 #' \code{iter_warmup} warmup iterations. \code{"advi"} runs Stan's
 #' automatic differentiation variational inference once per chain, from
 #' different seeds, each giving \code{iter_sampling} draws from its
-#' approximation. It is much faster, but its intervals are less reliable.
+#' approximation. It is much faster, but it does not work well for this
+#' model: it often converges to the wrong signatures, even on simulated
+#' data that NUTS recovers, and its intervals are less reliable. Use it
+#' only to explore quickly, and use NUTS for results.
 #'
 #' \strong{Chain selection.} Signatures can switch labels between chains,
 #' and chains can settle in different modes, so the draws of different
