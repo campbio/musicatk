@@ -1011,6 +1011,13 @@ test_that("draws must match their per-modality models", {
   expect_error(.toy_motive(musica, draws = motifs),
     regexp = "the draws of modality 'TOYA' don't match its model"
   )
+  samples <- draws
+  toya <- samples$modality$TOYA
+  toya$exposures <- toya$exposures[, , -1, drop = FALSE]
+  samples$modality$TOYA <- toya
+  expect_error(.toy_motive(musica, draws = samples),
+    regexp = "the draws of modality 'TOYA' don't match its model"
+  )
 })
 
 test_that("subsetting samples subsets the draws", {

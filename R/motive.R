@@ -394,8 +394,40 @@ motive_priors <- function(alpha = NULL, mu = NULL,
          dimnames = list(NULL, dimnames(values)[[3]]))
 }
 
-# The chains of a fit, NUTS chains aligned within themselves, and the first
-# columns of diagnostics$per_chain
+# The first columns of diagnostics$per_chain for NUTS: one row per chain
+# 1..'chains'. 'returned' are the IDs of the chains that returned draws, and
+# 'fit_chains', 'seconds' and 'sampler' (rstan's sampler parameters) are in
+# that order. Chains that returned nothing are marked as failed.
+.nuts_per_chain <- function(returned, chains, fit_chains, seconds, sampler,
+                            max_treedepth) {
+  per_chain <- data.frame(
+    chain = seq_len(chains),
+    status = "Sampling failed for this chain; see Stan's messages.",
+    seconds = NA_real_, mean_lp = NA_real_, amlp = NA_real_,
+    max_rhat = NA_real_, n_divergent = NA_real_, n_max_treedepth = NA_real_,
+    stringsAsFactors = FALSE
+  )
+  per_chain$status[returned] <- "ok"
+  per_chain$seconds[returned] <- seconds
+  per_chain$mean_lp[returned] <- vapply(fit_chains, function(x) {
+    mean(x$lp)
+  }, numeric(1))
+  per_chain$amlp[returned] <- vapply(fit_chains, function(x) {
+    .amlp(x$log_lik)
+  }, numeric(1))
+  per_chain$max_rhat[returned] <- vapply(fit_chains, .chain_max_rhat,
+                                         numeric(1))
+  per_chain$n_divergent[returned] <- vapply(sampler, function(x) {
+    sum(x[, "divergent__"])
+  }, numeric(1))
+  per_chain$n_max_treedepth[returned] <- vapply(sampler, function(x) {
+    sum(x[, "treedepth__"] >= max_treedepth)
+  }, numeric(1))
+  return(per_chain)
+}
+
+# The chains of a fit (NULL for failed ones), NUTS chains aligned within
+# themselves, and the first columns of diagnostics$per_chain
 .motive_chains <- function(fits, algorithm, k, motifs, samples, control,
                            chains, iter_sampling) {
   if (algorithm == "nuts") {
@@ -404,30 +436,27 @@ motive_priors <- function(alpha = NULL, mu = NULL,
       stop("Sampling failed for every chain; Stan returned no draws. See ",
            "Stan's messages above.")
     }
-    n_chains <- dim(values)[2]
-    if (n_chains < chains) {
-      warning(chains - n_chains, " of ", chains, " chains returned no ",
-              "draws and were left out.", call. = FALSE)
+    # Stan's own chain IDs of the chains that returned draws: a chain that
+    # failed is missing from the fit, and later chains must keep their IDs
+    returned <- as.integer(vapply(fits@stan_args, function(x) x$chain_id,
+                                  numeric(1)))
+    if (length(returned) < chains) {
+      warning(chains - length(returned), " of ", chains, " chains returned ",
+              "no draws.", call. = FALSE)
     }
-    fit_chains <- lapply(seq_len(n_chains), function(i) {
+    fit_chains <- lapply(seq_along(returned), function(i) {
       .motive_chain_from_values(.chain_values(values, i), k, motifs, samples)
     })
-    sampler <- rstan::get_sampler_params(fits, inc_warmup = FALSE)
-    per_chain <- data.frame(
-      chain = seq_len(n_chains), status = "ok",
-      seconds = unname(rowSums(rstan::get_elapsed_time(fits))),
-      mean_lp = vapply(fit_chains, function(x) mean(x$lp), numeric(1)),
-      amlp = vapply(fit_chains, function(x) .amlp(x$log_lik), numeric(1)),
-      max_rhat = NA_real_,
-      n_divergent = vapply(sampler, function(x) sum(x[, "divergent__"]),
-                           numeric(1)),
-      n_max_treedepth = vapply(sampler, function(x) {
-        sum(x[, "treedepth__"] >= control$max_treedepth)
-      }, numeric(1)),
-      stringsAsFactors = FALSE
-    )
     fit_chains <- lapply(fit_chains, .align_within_chain)
-    per_chain$max_rhat <- vapply(fit_chains, .chain_max_rhat, numeric(1))
+    sampler <- rstan::get_sampler_params(fits, inc_warmup = FALSE)
+    per_chain <- .nuts_per_chain(
+      returned, chains, fit_chains,
+      seconds = unname(rowSums(rstan::get_elapsed_time(fits))),
+      sampler = sampler, max_treedepth = control$max_treedepth
+    )
+    placed <- vector("list", chains)
+    placed[returned] <- fit_chains
+    fit_chains <- placed
     return(list(chains = fit_chains, per_chain = per_chain))
   }
 
@@ -566,7 +595,8 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 #' are stored with the model. Default \code{FALSE}.
 #' @param save_fit The path of a new file to save Stan's output to with
 #' \code{saveRDS()}: the \code{stanfit} for NUTS, or a list with one entry
-#' per ADVI run. Default \code{NULL}, not saved.
+#' per ADVI run (its \code{stanfit}, or the error if the run failed).
+#' Default \code{NULL}, not saved.
 #' @param control A named list of settings that replace these defaults:
 #' \code{adapt_delta = 0.9} and \code{max_treedepth = 10} (NUTS),
 #' \code{rhat_threshold = 1.05} and \code{pool_threshold = 0.9} (chain
@@ -708,7 +738,11 @@ motive <- function(musica, modality, num_signatures,
     .extract_count_table(musica, m)
   })
   names(count_tables) <- modality
-  aligned <- .motive_align_counts(count_tables, sample_names(musica))
+  aligned <- if (verbose) {
+    .motive_align_counts(count_tables, sample_names(musica))
+  } else {
+    suppressMessages(.motive_align_counts(count_tables, sample_names(musica)))
+  }
   counts <- aligned$counts
   resolved <- .motive_resolve_priors(priors, counts, k)
   data <- .motive_stan_data(counts, k, resolved)
@@ -720,7 +754,8 @@ motive <- function(musica, modality, num_signatures,
                       iter_sampling, cores, seed, control, verbose)
   runtime <- as.numeric(difftime(Sys.time(), start, units = "secs"))
   if (!is.null(save_fit)) {
-    saveRDS(fits, save_fit)
+    saveRDS(if (algorithm == "nuts") fits else lapply(fits, `[[`, "fit"),
+            save_fit)
   }
 
   # Draws, alignment, chain selection, summaries

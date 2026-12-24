@@ -68,7 +68,8 @@ are stored with the model. Default \code{FALSE}.}
 
 \item{save_fit}{The path of a new file to save Stan's output to with
 \code{saveRDS()}: the \code{stanfit} for NUTS, or a list with one entry
-per ADVI run. Default \code{NULL}, not saved.}
+per ADVI run (its \code{stanfit}, or the error if the run failed).
+Default \code{NULL}, not saved.}
 
 \item{control}{A named list of settings that replace these defaults:
 \code{adapt_delta = 0.9} and \code{max_treedepth = 10} (NUTS),

@@ -88,3 +88,46 @@
     correlation = correlation, counts = counts
   ))
 }
+
+# A hand-built chain, in the layout of motive_inference.R, for testing chain
+# selection without Stan: modality A (2 signatures over 4 motifs) and B (1
+# signature over 3 motifs), 2 samples, 'n' draws scattered around the
+# signatures 'a' (motifs x signatures) and 'b'. 'order' reorders A's
+# signatures, as label switching between chains would.
+.toy_chain <- function(n = 20, seed = 1,
+                       a = cbind(c(0.7, 0.1, 0.1, 0.1), c(0.1, 0.1, 0.1, 0.7)),
+                       b = cbind(c(0.5, 0.3, 0.2)), order = 1:2,
+                       lp = -100) {
+  withr::with_seed(seed, {
+    noisy <- function(x) {
+      values <- x * exp(stats::rnorm(length(x), sd = 0.05))
+      values / sum(values)
+    }
+    draws_of <- function(x) {
+      values <- vapply(seq_len(n), function(i) apply(x, 2, noisy), x)
+      aperm(array(values, c(dim(x), n)), c(3, 1, 2))
+    }
+    labels <- c("A:Signature1", "A:Signature2", "B:Signature1")
+    signature_names <- function(k) paste0("Signature", seq_len(k))
+    signatures <- list(A = draws_of(a[, order, drop = FALSE]),
+                       B = draws_of(b))
+    dimnames(signatures$A) <- list(NULL, paste0("a", 1:4), signature_names(2))
+    dimnames(signatures$B) <- list(NULL, paste0("b", 1:3), signature_names(1))
+    exposures <- list(
+      A = array(stats::rgamma(n * 4, 10), c(n, 2, 2),
+                list(NULL, signature_names(2), c("s1", "s2"))),
+      B = array(stats::rgamma(n * 2, 10), c(n, 1, 2),
+                list(NULL, signature_names(1), c("s1", "s2")))
+    )
+    correlation <- array(diag(3), c(3, 3, n))
+    correlation <- aperm(correlation, c(3, 1, 2))
+    dimnames(correlation) <- list(NULL, labels, labels)
+    list(
+      lp = lp + stats::rnorm(n), log_lik = lp + stats::rnorm(n),
+      signatures = signatures, exposures = exposures,
+      mu = array(stats::rgamma(n * 3, 10), c(n, 3), list(NULL, labels)),
+      sigma = array(stats::runif(n * 3), c(n, 3), list(NULL, labels)),
+      correlation = correlation
+    )
+  })
+}

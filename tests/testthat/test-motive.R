@@ -272,6 +272,64 @@ test_that("chains agree when their matched signatures are similar enough", {
                                            threshold + 1e-6)$agrees)
 })
 
+test_that("NUTS chains keep Stan's chain IDs when one fails", {
+  chains <- list(.toy_chain(seed = 1), .toy_chain(seed = 3))
+  sampler <- list(
+    cbind(divergent__ = c(0, 1, 0), treedepth__ = c(10, 3, 10)),
+    cbind(divergent__ = c(0, 0, 0), treedepth__ = c(2, 3, 4))
+  )
+  # Chain 2 of 3 failed: the fit holds chains 1 and 3
+  per_chain <- musicatk:::.nuts_per_chain(c(1L, 3L), 3, chains,
+    seconds = c(5, 6), sampler = sampler, max_treedepth = 10
+  )
+  expect_identical(per_chain$chain, 1:3)
+  expect_identical(per_chain$status[c(1, 3)], c("ok", "ok"))
+  expect_match(per_chain$status[2], "Sampling failed for this chain")
+  expect_equal(per_chain$seconds, c(5, NA, 6))
+  expect_equal(per_chain$n_divergent, c(1, NA, 0))
+  expect_equal(per_chain$n_max_treedepth, c(2, NA, 0))
+  expect_equal(per_chain$mean_lp[3], mean(chains[[2]]$lp))
+  expect_true(is.na(per_chain$amlp[2]))
+  expect_false(is.na(per_chain$max_rhat[3]))
+})
+
+test_that(".select_chains() pools only the chains that agree", {
+  other <- cbind(c(0.1, 0.7, 0.1, 0.1), c(0.1, 0.1, 0.7, 0.1))
+  chains <- list(
+    .toy_chain(seed = 1, lp = -90),
+    # The same signatures with A's labels switched
+    .toy_chain(seed = 2, order = 2:1),
+    # Different signatures
+    .toy_chain(seed = 3, a = other),
+    NULL
+  )
+  per_chain <- data.frame(
+    chain = 1:4, status = c("ok", "ok", "ok", "Sampling failed"),
+    mean_lp = c(-90, -100, -100, NA), amlp = c(-90, -100, -110, NA),
+    max_rhat = c(1, 1, 1, NA)
+  )
+  control <- list(rhat_threshold = 1.05, pool_threshold = 0.9)
+
+  best <- musicatk:::.select_chains(chains, per_chain, "nuts", "best",
+                                    control)
+  expect_identical(best$kept, 1L)
+  expect_identical(best$per_chain$kept, c(TRUE, FALSE, FALSE, FALSE))
+  expect_identical(best$per_chain$agrees, c(TRUE, NA, NA, NA))
+
+  pooled <- musicatk:::.select_chains(chains, per_chain, "nuts", "pool",
+                                      control)
+  expect_identical(pooled$kept, 1:2)
+  expect_identical(pooled$per_chain$agrees, c(TRUE, TRUE, FALSE, NA))
+  expect_identical(pooled$per_chain$kept, c(TRUE, TRUE, FALSE, FALSE))
+  # The agreeing chain was put in the reference's label order
+  reference <- musicatk:::.chain_mean_signatures(pooled$chains[[1]])$A
+  aligned <- musicatk:::.chain_mean_signatures(pooled$chains[[2]])$A
+  expect_gt(min(diag(musicatk:::.cosine_columns(reference, aligned))), 0.99)
+  pooled_chain <- musicatk:::.pool_chains(pooled$chains, pooled$kept)
+  expect_identical(pooled_chain$chain, rep(1:2, each = 20))
+  expect_identical(dim(pooled_chain$signatures$A), c(40L, 4L, 2L))
+})
+
 test_that("motive() checks its arguments before fitting", {
   m <- .simulate_motive()$musica
   call_motive <- function(...) {
@@ -353,14 +411,21 @@ test_that("motive() fits and stores a NUTS model", {
   expect_true(all(intervals$exposures$lower <= toya_exposures &
                     toya_exposures <= intervals$exposures$upper))
   expect_identical(intervals$exposures$probs, c(0.025, 0.975))
+  sbs_intervals <- credible_intervals(m, "result", "SBS96",
+                                      "motive_2_1")$signatures
+  expect_identical(dimnames(sbs_intervals$lower), dimnames(sbs))
+  # The stored signatures are renormalized means, so allow for rounding
+  expect_true(all(sbs_intervals$lower <= sbs + 1e-8 &
+                    sbs - 1e-8 <= sbs_intervals$upper))
 
   # Joint parameters
   correlation <- other_parameters(joint, "correlation")
   expect_identical(dimnames(correlation), list(labels, labels))
   expect_equal(unname(diag(correlation)), rep(1, 3))
   expect_named(other_parameters(joint, "mu"), labels)
-  expect_true(all(credible_intervals(joint, "mu")$lower <=
-                    other_parameters(joint, "mu")))
+  mu <- other_parameters(joint, "mu")
+  expect_true(all(credible_intervals(joint, "mu")$lower <= mu &
+                    mu <= credible_intervals(joint, "mu")$upper))
 
   # Diagnostics and settings
   per_chain <- diagnostics(joint)$per_chain
@@ -379,6 +444,11 @@ test_that("motive() fits and stores a NUTS model", {
       per_parameter$parameter
   )
   settings <- fit_settings(joint)
+  expect_named(settings, c(
+    "engine", "algorithm", "seed", "chains", "iter_warmup", "iter_sampling",
+    "control", "priors", "chain_selection", "kept_chains",
+    "dropped_samples", "runtime", "versions"
+  ))
   expect_identical(settings$engine, "stan")
   expect_identical(settings$algorithm, "nuts")
   expect_identical(settings$kept_chains, per_chain$chain[per_chain$kept])
@@ -392,6 +462,13 @@ test_that("motive() fits and stores a NUTS model", {
   expect_identical(dim(draws$modality$SBS96$signatures), c(60L, 96L, 2L))
   expect_identical(dim(draws$modality$TOYA$exposures), c(60L, 1L, 12L))
   expect_identical(dim(draws$joint$correlation), c(60L, 3L, 3L))
+  expect_identical(dimnames(draws$modality$SBS96$signatures)[2:3],
+                   dimnames(sbs))
+  expect_identical(dimnames(draws$modality$TOYA$exposures)[2:3],
+                   dimnames(toya_exposures))
+  expect_identical(dimnames(draws$joint$correlation)[2:3],
+                   list(labels, labels))
+  expect_identical(colnames(draws$joint$mu), labels)
   expect_s4_class(readRDS(fit_file), "stanfit")
 
   # Downstream functions work on a modality
@@ -423,9 +500,11 @@ test_that("chain_selection = 'pool' pools the chains that agree", {
 
 test_that("motive() fits with ADVI", {
   sim <- .simulate_motive()
+  fit_file <- withr::local_tempfile(fileext = ".rds")
   m <- suppressWarnings(motive(sim$musica, c("SBS96", "TOYA"), c(2, 1),
     algorithm = "advi", chains = 2, iter_sampling = 40,
-    control = list(advi_iter = 2000), keep_draws = TRUE, verbose = FALSE
+    control = list(advi_iter = 2000), keep_draws = TRUE,
+    save_fit = fit_file, verbose = FALSE
   ))
   joint <- get_multimodal(m, "result", "motive_2_1")
   per_chain <- diagnostics(joint)$per_chain
@@ -437,6 +516,12 @@ test_that("motive() fits with ADVI", {
   expect_null(diagnostics(joint)$per_parameter)
   # Each run gives exactly iter_sampling draws
   expect_length(posterior_draws(joint)$chain, 40)
+  saved <- readRDS(fit_file)
+  expect_length(saved, 2)
+  for (run in saved[ok]) {
+    expect_s4_class(run, "stanfit")
+    expect_identical(dim(as.array(run))[1], 40L)
+  }
   expect_identical(fit_settings(joint)$algorithm, "advi")
 })
 
@@ -457,7 +542,7 @@ test_that("motive() fits three modalities and replaces a model", {
   ))
   joint <- get_multimodal(m, "result", "three")
   expect_identical(modality(joint), "TOYB")
-  expect_false("three" %in% names(result_list(m)$result@modality$SBS96))
+  expect_null(get_model(m, "result", "SBS96", "three"))
   expect_true(methods::validObject(m))
 })
 
