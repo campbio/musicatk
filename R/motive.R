@@ -223,9 +223,9 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 
 # Check that every table of 'tables' (motifs x samples, named by modality)
 # holds counts of exactly the samples 'samples', put their columns in that
-# order, and drop samples with no mutations in any table. Returns
-# list(counts, dropped).
-.motive_align_counts <- function(tables, samples) {
+# order, and drop samples with no mutations in any table, with a message
+# when 'verbose'. Returns list(counts, dropped).
+.motive_align_counts <- function(tables, samples, verbose = TRUE) {
   for (modality in names(tables)) {
     table <- tables[[modality]]
     columns <- colnames(table)
@@ -253,7 +253,7 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 
   totals <- Reduce(`+`, lapply(tables, colSums))
   dropped <- samples[totals == 0]
-  if (length(dropped) > 0) {
+  if (length(dropped) > 0 && verbose) {
     message(
       length(dropped),
       if (length(dropped) == 1) " sample has" else " samples have",
@@ -492,7 +492,8 @@ motive_priors <- function(alpha = NULL, mu = NULL,
     status[i] <- "ok"
   }
   if (!any(status == "ok")) {
-    stop("Every ADVI run failed. The first error: ", status[1])
+    stop("No ADVI run returned draws. Stan's message for the first run: ",
+         status[1])
   }
   per_chain <- data.frame(
     chain = seq_along(fits), status = status,
@@ -505,6 +506,173 @@ motive_priors <- function(alpha = NULL, mu = NULL,
     stringsAsFactors = FALSE
   )
   return(list(chains = fit_chains, per_chain = per_chain))
+}
+
+# Argument checks ----------------------------------------------------------
+
+# Check motive()'s data arguments and return the number of signatures of
+# each modality, named by modality
+.motive_check_inputs <- function(musica, modality, num_signatures) {
+  if (!methods::is(musica, "musica")) {
+    stop("'musica' must be a musica object.")
+  }
+  table_names <- names(tables(musica))
+  if (!is.character(modality) || length(modality) == 0 ||
+        !.is_unique_strings(modality) || !all(modality %in% table_names)) {
+    stop(
+      "'modality' must be unique names of count tables in the musica ",
+      "object. Tables: ",
+      if (length(table_names) > 0) .head_items(table_names, end = ".") else
+        "none."
+    )
+  }
+  k_names <- names(num_signatures)
+  k_ok <- is.numeric(num_signatures) && !anyNA(num_signatures) &&
+    length(num_signatures) %in% c(1, length(modality)) &&
+    all(num_signatures >= 1) && all(num_signatures == round(num_signatures))
+  if (k_ok && !is.null(k_names)) {
+    k_ok <- length(num_signatures) == length(modality) &&
+      setequal(k_names, modality) && anyDuplicated(k_names) == 0
+  }
+  if (!k_ok) {
+    stop(
+      "'num_signatures' must be whole numbers of at least 1: one for all ",
+      "modalities, or one per modality (named by modality, if named)."
+    )
+  }
+  k <- if (is.null(k_names)) {
+    rep(num_signatures, length.out = length(modality))
+  } else {
+    num_signatures[modality]
+  }
+  return(stats::setNames(as.integer(k), modality))
+}
+
+# Check motive()'s settings. Returns the priors, checked again with
+# motive_priors(), and 'control' merged with its defaults.
+.motive_check_settings <- function(chains, iter_warmup, iter_sampling, cores,
+                                   seed, keep_draws, overwrite, verbose,
+                                   result_name, model_id, priors, control,
+                                   save_fit) {
+  counts_args <- list(chains = chains, iter_warmup = iter_warmup,
+                      iter_sampling = iter_sampling, cores = cores)
+  for (arg in names(counts_args)) {
+    if (!.is_count(counts_args[[arg]])) {
+      stop("'", arg, "' must be one whole number of at least 1.")
+    }
+  }
+  # Stan needs a non-negative 32-bit seed; ADVI run i uses seed + i - 1
+  max_seed <- .Machine$integer.max - chains + 1
+  if (!is.numeric(seed) || length(seed) != 1 || is.na(seed) ||
+        seed != round(seed) || seed < 0 || seed > max_seed) {
+    stop("'seed' must be one whole number from 0 to ", max_seed, ".")
+  }
+  flags <- list(keep_draws = keep_draws, overwrite = overwrite,
+                verbose = verbose)
+  for (arg in names(flags)) {
+    if (!isTRUE(flags[[arg]]) && !isFALSE(flags[[arg]])) {
+      stop("'", arg, "' must be TRUE or FALSE.")
+    }
+  }
+  if (!.is_single_string(result_name)) {
+    stop("'result_name' must be a single non-empty string.")
+  }
+  if (!is.null(model_id) && !.is_single_string(model_id)) {
+    stop("'model_id' must be NULL or a single non-empty string.")
+  }
+  if (!is.null(save_fit) &&
+        (!.is_single_string(save_fit) || !dir.exists(dirname(save_fit)) ||
+           file.exists(save_fit))) {
+    stop("'save_fit' must be the path of a new file in an existing ",
+         "directory.")
+  }
+  return(list(priors = .motive_check_priors(priors),
+              control = .motive_check_control(control)))
+}
+
+# 'priors' checked again with motive_priors(), in case the list was edited
+# by hand
+.motive_check_priors <- function(priors) {
+  if (!is.list(priors) ||
+        !identical(names(priors), c("alpha", "mu", "sigma", "lkj"))) {
+    stop("'priors' must be made with motive_priors().")
+  }
+  tryCatch(do.call(motive_priors, priors), error = function(e) {
+    stop("'priors' must be made with motive_priors(): ", conditionMessage(e),
+         call. = FALSE)
+  })
+}
+
+# 'control' merged with its defaults, after checking its names and values
+.motive_check_control <- function(control) {
+  defaults <- .motive_control_defaults()
+  if (!is.list(control) ||
+        (length(control) > 0 && !.all_named(control)) ||
+        !all(names(control) %in% names(defaults))) {
+    unknown <- setdiff(names(control), names(defaults))
+    stop(
+      "Unknown 'control' entries: ",
+      if (length(unknown) > 0) .head_items(unknown) else "unnamed entries",
+      ". Valid entries: ", paste(names(defaults), collapse = ", "), "."
+    )
+  }
+  control <- utils::modifyList(defaults, control)
+  invalid <- .invalid_control(control)
+  if (length(invalid) > 0) {
+    stop("Invalid 'control' entries: ", paste(invalid, collapse = ", "),
+         ". See ?motive for the valid values.")
+  }
+  return(control)
+}
+
+# Results ------------------------------------------------------------------
+
+# diagnostics$per_chain, and for NUTS diagnostics$per_parameter, from the
+# selected chains; warns about divergences and high R-hat in the kept draws
+.motive_diagnostics <- function(selected, algorithm, control) {
+  per_chain <- selected$per_chain[, c(
+    "chain", "status", "seconds", "mean_lp", "amlp", "max_rhat",
+    "n_divergent", "n_max_treedepth", "borda", "agrees", "kept", "reference"
+  )]
+  rownames(per_chain) <- NULL
+  diagnostics <- list(per_chain = per_chain)
+  if (algorithm != "nuts") {
+    return(diagnostics)
+  }
+  diagnostics$per_parameter <- .per_parameter(selected$chains)
+  divergent <- sum(per_chain$n_divergent[per_chain$kept])
+  if (divergent > 0) {
+    warning(divergent, " divergent transitions in the kept chains. ",
+            "Consider raising control$adapt_delta.", call. = FALSE)
+  }
+  high_rhat <- sum(diagnostics$per_parameter$rhat > control$rhat_threshold,
+                   na.rm = TRUE)
+  if (high_rhat > 0) {
+    warning(high_rhat, " parameters have R-hat above ",
+            control$rhat_threshold, " in the kept draws.", call. = FALSE)
+  }
+  return(diagnostics)
+}
+
+# The draws slot (ADR 0008) from a pooled chain
+.motive_draws <- function(pooled) {
+  modality_draws <- lapply(names(pooled$signatures), function(m) {
+    S4Vectors::SimpleList(list(signatures = pooled$signatures[[m]],
+                               exposures = pooled$exposures[[m]]))
+  })
+  names(modality_draws) <- names(pooled$signatures)
+  S4Vectors::SimpleList(list(
+    chain = pooled$chain,
+    joint = S4Vectors::SimpleList(pooled[c("correlation", "mu", "sigma")]),
+    modality = S4Vectors::SimpleList(modality_draws)
+  ))
+}
+
+# Versions of musicatk and of the Stan interface used, for fit_settings
+.motive_versions <- function() {
+  c(musicatk = as.character(utils::packageVersion("musicatk")),
+    rstan = as.character(utils::packageVersion("rstan")),
+    StanHeaders = as.character(utils::packageVersion("StanHeaders")))
 }
 
 # motive() -----------------------------------------------------------------
@@ -645,99 +813,18 @@ motive <- function(musica, modality, num_signatures,
                    save_fit = NULL, control = list(), overwrite = FALSE,
                    verbose = TRUE) {
   # Every argument is checked before anything is fitted
-  if (!methods::is(musica, "musica")) {
-    stop("'musica' must be a musica object.")
-  }
-  table_names <- names(tables(musica))
-  if (!is.character(modality) || length(modality) == 0 ||
-        !.is_unique_strings(modality) || !all(modality %in% table_names)) {
-    stop(
-      "'modality' must be unique names of count tables in the musica ",
-      "object. Tables: ",
-      if (length(table_names) > 0) .head_items(table_names, end = ".") else
-        "none."
-    )
-  }
-  k_names <- names(num_signatures)
-  k_ok <- is.numeric(num_signatures) && !anyNA(num_signatures) &&
-    length(num_signatures) %in% c(1, length(modality)) &&
-    all(num_signatures >= 1) && all(num_signatures == round(num_signatures))
-  if (k_ok && !is.null(k_names)) {
-    k_ok <- length(num_signatures) == length(modality) &&
-      setequal(k_names, modality) && anyDuplicated(k_names) == 0
-  }
-  if (!k_ok) {
-    stop(
-      "'num_signatures' must be whole numbers of at least 1: one for all ",
-      "modalities, or one per modality (named by modality, if named)."
-    )
-  }
-  k <- if (is.null(k_names)) {
-    rep(num_signatures, length.out = length(modality))
-  } else {
-    num_signatures[modality]
-  }
-  k <- stats::setNames(as.integer(k), modality)
+  k <- .motive_check_inputs(musica, modality, num_signatures)
   algorithm <- match.arg(algorithm)
   chain_selection <- match.arg(chain_selection)
-  counts_args <- list(chains = chains, iter_warmup = iter_warmup,
-                      iter_sampling = iter_sampling, cores = cores)
-  for (arg in names(counts_args)) {
-    if (!.is_count(counts_args[[arg]])) {
-      stop("'", arg, "' must be one whole number of at least 1.")
-    }
-  }
-  # Stan needs a non-negative 32-bit seed; ADVI run i uses seed + i - 1
-  max_seed <- .Machine$integer.max - chains + 1
-  if (!is.numeric(seed) || length(seed) != 1 || is.na(seed) ||
-        seed != round(seed) || seed < 0 || seed > max_seed) {
-    stop("'seed' must be one whole number from 0 to ", max_seed, ".")
-  }
-  flags <- list(keep_draws = keep_draws, overwrite = overwrite,
-                verbose = verbose)
-  for (arg in names(flags)) {
-    if (!isTRUE(flags[[arg]]) && !isFALSE(flags[[arg]])) {
-      stop("'", arg, "' must be TRUE or FALSE.")
-    }
-  }
-  if (!.is_single_string(result_name)) {
-    stop("'result_name' must be a single non-empty string.")
-  }
-  if (!is.null(model_id) && !.is_single_string(model_id)) {
-    stop("'model_id' must be NULL or a single non-empty string.")
-  }
-  if (!is.list(priors) ||
-        !identical(names(priors), c("alpha", "mu", "sigma", "lkj"))) {
-    stop("'priors' must be made with motive_priors().")
-  }
-  # Check the entries again, in case the list was edited by hand
-  priors <- tryCatch(do.call(motive_priors, priors), error = function(e) {
-    stop("'priors' must be made with motive_priors(): ", conditionMessage(e),
-         call. = FALSE)
-  })
-  defaults <- .motive_control_defaults()
-  if (!is.list(control) ||
-        (length(control) > 0 && !.all_named(control)) ||
-        !all(names(control) %in% names(defaults))) {
-    unknown <- setdiff(names(control), names(defaults))
-    stop(
-      "Unknown 'control' entries: ",
-      if (length(unknown) > 0) .head_items(unknown) else "unnamed entries",
-      ". Valid entries: ", paste(names(defaults), collapse = ", "), "."
-    )
-  }
-  control <- utils::modifyList(defaults, control)
-  invalid <- .invalid_control(control)
-  if (length(invalid) > 0) {
-    stop("Invalid 'control' entries: ", paste(invalid, collapse = ", "),
-         ". See ?motive for the valid values.")
-  }
-  if (!is.null(save_fit) &&
-        (!.is_single_string(save_fit) || !dir.exists(dirname(save_fit)) ||
-           file.exists(save_fit))) {
-    stop("'save_fit' must be the path of a new file in an existing ",
-         "directory.")
-  }
+  settings <- .motive_check_settings(
+    chains = chains, iter_warmup = iter_warmup, iter_sampling = iter_sampling,
+    cores = cores, seed = seed, keep_draws = keep_draws,
+    overwrite = overwrite, verbose = verbose, result_name = result_name,
+    model_id = model_id, priors = priors, control = control,
+    save_fit = save_fit
+  )
+  priors <- settings$priors
+  control <- settings$control
   if (is.null(model_id)) {
     model_id <- paste0("motive_", paste(k, collapse = "_"))
   }
@@ -752,11 +839,8 @@ motive <- function(musica, modality, num_signatures,
     .extract_count_table(musica, m)
   })
   names(count_tables) <- modality
-  aligned <- if (verbose) {
-    .motive_align_counts(count_tables, sample_names(musica))
-  } else {
-    suppressMessages(.motive_align_counts(count_tables, sample_names(musica)))
-  }
+  aligned <- .motive_align_counts(count_tables, sample_names(musica),
+                                  verbose = verbose)
   counts <- aligned$counts
   resolved <- .motive_resolve_priors(priors, counts, k)
   data <- .motive_stan_data(counts, k, resolved)
@@ -784,53 +868,14 @@ motive <- function(musica, modality, num_signatures,
   rm(extracted)
   pooled <- .pool_chains(selected$chains, selected$kept)
   summary <- .motive_summaries(pooled, control$probs)
-
-  per_chain <- selected$per_chain[, c(
-    "chain", "status", "seconds", "mean_lp", "amlp", "max_rhat",
-    "n_divergent", "n_max_treedepth", "borda", "agrees", "kept", "reference"
-  )]
-  rownames(per_chain) <- NULL
-  diagnostics <- list(per_chain = per_chain)
-  if (algorithm == "nuts") {
-    diagnostics$per_parameter <- .per_parameter(selected$chains)
-    divergent <- sum(per_chain$n_divergent[per_chain$kept])
-    if (divergent > 0) {
-      warning(divergent, " divergent transitions in the kept chains. ",
-              "Consider raising control$adapt_delta.", call. = FALSE)
-    }
-    high_rhat <- sum(diagnostics$per_parameter$rhat >
-                       control$rhat_threshold, na.rm = TRUE)
-    if (high_rhat > 0) {
-      warning(high_rhat, " parameters have R-hat above ",
-              control$rhat_threshold, " in the kept draws.", call. = FALSE)
-    }
-  }
-
+  diagnostics <- .motive_diagnostics(selected, algorithm, control)
   fit_settings <- list(
     engine = "stan", algorithm = algorithm, seed = seed, chains = chains,
     iter_warmup = iter_warmup, iter_sampling = iter_sampling,
     control = control, priors = resolved, chain_selection = chain_selection,
     kept_chains = selected$kept, dropped_samples = aligned$dropped,
-    runtime = runtime,
-    versions = c(
-      musicatk = as.character(utils::packageVersion("musicatk")),
-      rstan = as.character(utils::packageVersion("rstan")),
-      StanHeaders = as.character(utils::packageVersion("StanHeaders"))
-    )
+    runtime = runtime, versions = .motive_versions()
   )
-  draws <- S4Vectors::SimpleList()
-  if (keep_draws) {
-    modality_draws <- lapply(modality, function(m) {
-      S4Vectors::SimpleList(list(signatures = pooled$signatures[[m]],
-                                 exposures = pooled$exposures[[m]]))
-    })
-    names(modality_draws) <- modality
-    draws <- S4Vectors::SimpleList(list(
-      chain = pooled$chain,
-      joint = S4Vectors::SimpleList(pooled[c("correlation", "mu", "sigma")]),
-      modality = S4Vectors::SimpleList(modality_draws)
-    ))
-  }
 
   musica <- add_multimodal_result(musica, result_name, model_id,
     method = "motive", signatures = summary$signatures,
@@ -838,7 +883,9 @@ motive <- function(musica, modality, num_signatures,
     other_parameters = S4Vectors::SimpleList(summary$parameters),
     credible_intervals = S4Vectors::SimpleList(summary$intervals),
     diagnostics = S4Vectors::SimpleList(diagnostics),
-    fit_settings = fit_settings, draws = draws, overwrite = overwrite
+    fit_settings = fit_settings,
+    draws = if (keep_draws) .motive_draws(pooled) else S4Vectors::SimpleList(),
+    overwrite = overwrite
   )
   for (m in modality) {
     credible_intervals(musica, result_name, m, model_id) <-
