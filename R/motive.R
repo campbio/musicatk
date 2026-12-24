@@ -22,6 +22,9 @@
     .is_unique_strings(names(x))
 }
 
+# The default Gamma prior (shape, rate) of sigma
+.motive_sigma_default <- c(shape = 3, rate = 3)
+
 #' Set the priors of the MOTIVE model
 #'
 #' Creates the priors used by \code{\link{motive}}. Each one can be left at
@@ -175,7 +178,7 @@ motive_priors <- function(alpha = NULL, mu = NULL,
       return(priors$sigma)
     }
     if (is.null(priors$sigma[[modality]])) {
-      return(c(shape = 3, rate = 3))
+      return(.motive_sigma_default)
     }
     priors$sigma[[modality]]
   })
@@ -238,6 +241,9 @@ motive_priors <- function(alpha = NULL, mu = NULL,
         if (length(extra) > 0) .head_items(extra) else "none", ")."
       )
     }
+    if (nrow(table) < 2) {
+      stop("The count table '", modality, "' must have at least two motifs.")
+    }
     if (anyNA(table) || any(table < 0) || any(table != round(table))) {
       stop("The count table '", modality, "' must hold non-negative whole ",
            "numbers.")
@@ -292,6 +298,11 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 
 # Running Stan -------------------------------------------------------------
 
+# TRUE when 'x' is one whole number of at least 1
+.is_count <- function(x) {
+  is.numeric(x) && length(x) == 1 && !is.na(x) && x >= 1 && x == round(x)
+}
+
 # Defaults of motive()'s 'control' argument
 .motive_control_defaults <- function() {
   list(adapt_delta = 0.9, max_treedepth = 10, rhat_threshold = 1.05,
@@ -302,9 +313,7 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 # Names of the entries of 'control' (merged with the defaults) whose values
 # are invalid
 .invalid_control <- function(control) {
-  whole <- function(x) {
-    is.numeric(x) && length(x) == 1 && !is.na(x) && x >= 1 && x == round(x)
-  }
+  whole <- .is_count
   in_range <- function(x, lower, upper) {
     is.numeric(x) && length(x) == 1 && !is.na(x) && x > lower && x <= upper
   }
@@ -674,15 +683,15 @@ motive <- function(musica, modality, num_signatures,
   counts_args <- list(chains = chains, iter_warmup = iter_warmup,
                       iter_sampling = iter_sampling, cores = cores)
   for (arg in names(counts_args)) {
-    value <- counts_args[[arg]]
-    if (!is.numeric(value) || length(value) != 1 || is.na(value) ||
-          value < 1 || value != round(value)) {
+    if (!.is_count(counts_args[[arg]])) {
       stop("'", arg, "' must be one whole number of at least 1.")
     }
   }
+  # Stan needs a non-negative 32-bit seed; ADVI run i uses seed + i - 1
+  max_seed <- .Machine$integer.max - chains + 1
   if (!is.numeric(seed) || length(seed) != 1 || is.na(seed) ||
-        seed != round(seed)) {
-    stop("'seed' must be one whole number.")
+        seed != round(seed) || seed < 0 || seed > max_seed) {
+    stop("'seed' must be one whole number from 0 to ", max_seed, ".")
   }
   flags <- list(keep_draws = keep_draws, overwrite = overwrite,
                 verbose = verbose)
@@ -701,6 +710,11 @@ motive <- function(musica, modality, num_signatures,
         !identical(names(priors), c("alpha", "mu", "sigma", "lkj"))) {
     stop("'priors' must be made with motive_priors().")
   }
+  # Check the entries again, in case the list was edited by hand
+  priors <- tryCatch(do.call(motive_priors, priors), error = function(e) {
+    stop("'priors' must be made with motive_priors(): ", conditionMessage(e),
+         call. = FALSE)
+  })
   defaults <- .motive_control_defaults()
   if (!is.list(control) ||
         (length(control) > 0 && !.all_named(control)) ||
@@ -762,8 +776,12 @@ motive <- function(musica, modality, num_signatures,
   extracted <- .motive_chains(fits, algorithm, k, lapply(counts, rownames),
                               colnames(counts[[1]]), control, chains,
                               iter_sampling)
+  # The draws of every chain are no longer needed: free them, as they can
+  # take hundreds of MB
+  rm(fits)
   selected <- .select_chains(extracted$chains, extracted$per_chain,
                              algorithm, chain_selection, control)
+  rm(extracted)
   pooled <- .pool_chains(selected$chains, selected$kept)
   summary <- .motive_summaries(pooled, control$probs)
 

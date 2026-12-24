@@ -1035,6 +1035,15 @@ test_that("subsetting samples subsets the draws", {
   }
   expect_identical(dimnames(draws$joint$activity)[[3]], kept)
   expect_identical(dim(draws$joint$activity), c(3L, 3L, length(kept)))
+
+  # Joint draws of a sample parameter must carry its samples
+  unnamed <- .toy_draws(.toy_motet(musica), "motet_toy")
+  joint <- unnamed$joint
+  dimnames(joint$activity)[[3]] <- NULL
+  unnamed$joint <- joint
+  expect_error(.toy_motet(musica, draws = unnamed),
+    regexp = "the draws of 'activity' must have the samples of its"
+  )
 })
 
 test_that("name_signatures() renames the draws", {

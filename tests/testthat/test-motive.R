@@ -9,6 +9,8 @@ test_that("motive_priors() has the documented defaults and checks input", {
   expect_null(priors$mu)
   expect_equal(priors$sigma, c(shape = 3, rate = 3))
   expect_equal(priors$lkj, 0.5)
+  # The sigma default is the one used for modalities missing from a list
+  expect_equal(priors$sigma, musicatk:::.motive_sigma_default)
 
   expect_equal(motive_priors(alpha = 0.3)$alpha, 0.3)
   expect_equal(motive_priors(alpha = list(TOYA = 1))$alpha, list(TOYA = 1))
@@ -123,6 +125,10 @@ test_that("count tables are checked, aligned and flattened for Stan", {
                regexp = paste0("The count table 'TOYA' doesn't have the ",
                                "same samples as the musica object ",
                                "\\(missing: sample1; extra: none\\)"))
+  one_motif <- tables
+  one_motif$TOYA <- one_motif$TOYA[1, , drop = FALSE]
+  expect_error(musicatk:::.motive_align_counts(one_motif, samples),
+               regexp = "The count table 'TOYA' must have at least two motifs")
   few <- lapply(tables, function(x) {
     x[, -1] <- 0
     x
@@ -324,7 +330,7 @@ test_that(".select_chains() pools only the chains that agree", {
   # The agreeing chain was put in the reference's label order
   reference <- musicatk:::.chain_mean_signatures(pooled$chains[[1]])$A
   aligned <- musicatk:::.chain_mean_signatures(pooled$chains[[2]])$A
-  expect_gt(min(diag(musicatk:::.cosine_columns(reference, aligned))), 0.99)
+  expect_gt(min(diag(musicatk:::.cosine(reference, aligned))), 0.99)
   pooled_chain <- musicatk:::.pool_chains(pooled$chains, pooled$kept)
   expect_identical(pooled_chain$chain, rep(1:2, each = 20))
   expect_identical(dim(pooled_chain$signatures$A), c(40L, 4L, 2L))
@@ -356,7 +362,10 @@ test_that("motive() checks its arguments before fitting", {
                    paste0("'", arg, "' must be one whole number of at least 1"))
     }
   }
-  expect_error(call_motive(seed = 1.5), "'seed' must be one whole number")
+  for (bad in list(1.5, -1, 3e9)) {
+    expect_error(call_motive(seed = bad),
+                 "'seed' must be one whole number from 0 to")
+  }
   for (arg in c("keep_draws", "overwrite", "verbose")) {
     expect_error(do.call(call_motive, stats::setNames(list(NA), arg)),
                  paste0("'", arg, "' must be TRUE or FALSE"))
@@ -367,6 +376,10 @@ test_that("motive() checks its arguments before fitting", {
                "'model_id' must be NULL or a single non-empty string")
   expect_error(call_motive(priors = list(alpha = 1)),
                "'priors' must be made with motive_priors\\(\\)")
+  edited <- motive_priors()
+  edited$lkj <- -1
+  expect_error(call_motive(priors = edited),
+               "'priors' must be made with motive_priors\\(\\): 'lkj'")
   expect_error(call_motive(control = list(adapt_delta = 0.95, nope = 1)),
                "Unknown 'control' entries: nope. Valid entries: adapt_delta")
   expect_error(call_motive(control = list(probs = c(0.9, 0.1),

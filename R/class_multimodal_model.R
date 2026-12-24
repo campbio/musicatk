@@ -253,8 +253,6 @@ setClass("multimodal_model",
   return(errors)
 }
 
-# Validity: the structure shared by every joint model. Model-specific
-# parameters are not checked.
 # The draws of a joint model, or an empty SimpleList for a joint model saved
 # under 2.7.38, which has no 'draws' slot (ADR 0008). Every read of the slot
 # goes through this helper.
@@ -329,6 +327,8 @@ setClass("multimodal_model",
   return(errors)
 }
 
+# Validity: the structure shared by every joint model. Model-specific
+# parameters are not checked.
 .valid_multimodal_model <- function(object) {
   errors <- character()
   if (!.is_single_string(object@model_id)) {
@@ -459,7 +459,18 @@ setValidity("multimodal_model", .valid_multimodal_model)
       "exposures, in the same order."
     ))
   }
-  modality_draws <- .joint_draws(joint)$modality
+  draws <- .joint_draws(joint)
+  for (name in intersect(names(draws$joint), names(sample_parameters))) {
+    x <- draws$joint[[name]]
+    if (!identical(dimnames(x)[[length(dim(x))]],
+                   colnames(sample_parameters[[name]]))) {
+      errors <- c(errors, paste0(
+        "the draws of '", name, "' must have the samples of its ",
+        "sample_parameters entry as their last dimension."
+      ))
+    }
+  }
+  modality_draws <- draws$modality
   for (modality in intersect(names(modality_draws), names(models))) {
     model <- models[[modality]]
     draws <- modality_draws[[modality]]

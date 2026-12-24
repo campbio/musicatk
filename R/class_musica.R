@@ -227,10 +227,13 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
 }
 
 # The sample dimension (the last) of an array of draws subset to 'samples',
-# in that order
+# in that order. An array without sample names is returned unchanged.
 .subset_draw_samples <- function(x, samples) {
   dims <- dim(x)
   sample_names <- dimnames(x)[[length(dims)]]
+  if (is.null(sample_names)) {
+    return(x)
+  }
   keep <- match(samples[samples %in% sample_names], sample_names)
   index <- c(rep(list(TRUE), length(dims) - 1), list(keep))
   return(do.call(`[`, c(list(x), index, list(drop = FALSE))))

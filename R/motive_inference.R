@@ -81,18 +81,13 @@
 
 # Alignment ----------------------------------------------------------------
 
-# Cosine similarity of the columns of 'a' and 'b'
-.cosine_columns <- function(a, b) {
-  crossprod(a, b) / outer(sqrt(colSums(a^2)), sqrt(colSums(b^2)))
-}
-
 # The one-to-one match of the columns of 'estimate' to those of 'reference'
 # (both motifs x signatures) with the largest total cosine similarity:
 # 'permutation' such that estimate[, permutation] matches reference, and
 # the 'similarity' of each matched pair. Replaces the research code's
 # apply(similarity, 1, which.max), which can map two signatures to one.
 .match_signatures <- function(reference, estimate) {
-  similarity <- .cosine_columns(reference, estimate)
+  similarity <- .cosine(reference, estimate)
   similarity[!is.finite(similarity)] <- 0
   permutation <- as.integer(clue::solve_LSAP(similarity, maximum = TRUE))
   return(list(
@@ -378,43 +373,42 @@
 # exposures[label,sample], mu[label], sigma[label] and the upper triangle
 # of correlation[label,label]
 .chain_scalars <- function(chain) {
+  flat <- function(draws, names) {
+    matrix(draws, nrow = dim(draws)[1], dimnames = list(NULL, names))
+  }
   parts <- list()
   for (modality in names(chain$signatures)) {
     draws <- chain$signatures[[modality]]
     labels <- paste0(modality, ":", dimnames(draws)[[3]])
-    parts[[length(parts) + 1]] <- stats::setNames(
-      as.data.frame(matrix(draws, nrow = dim(draws)[1])),
-      paste0("signatures[", rep(labels, each = dim(draws)[2]), ",",
-             dimnames(draws)[[2]], "]")
-    )
+    parts[[length(parts) + 1]] <- flat(draws, paste0(
+      "signatures[", rep(labels, each = dim(draws)[2]), ",",
+      dimnames(draws)[[2]], "]"
+    ))
   }
   for (modality in names(chain$exposures)) {
     draws <- chain$exposures[[modality]]
     labels <- paste0(modality, ":", dimnames(draws)[[2]])
-    parts[[length(parts) + 1]] <- stats::setNames(
-      as.data.frame(matrix(draws, nrow = dim(draws)[1])),
-      paste0("exposures[", labels, ",",
-             rep(dimnames(draws)[[3]], each = dim(draws)[2]), "]")
-    )
+    parts[[length(parts) + 1]] <- flat(draws, paste0(
+      "exposures[", labels, ",",
+      rep(dimnames(draws)[[3]], each = dim(draws)[2]), "]"
+    ))
   }
   labels <- colnames(chain$mu)
-  parts[[length(parts) + 1]] <- stats::setNames(
-    as.data.frame(chain$mu), paste0("mu[", labels, "]")
-  )
-  parts[[length(parts) + 1]] <- stats::setNames(
-    as.data.frame(chain$sigma), paste0("sigma[", labels, "]")
-  )
+  parts[[length(parts) + 1]] <- flat(chain$mu, paste0("mu[", labels, "]"))
+  parts[[length(parts) + 1]] <- flat(chain$sigma,
+                                     paste0("sigma[", labels, "]"))
   upper <- which(upper.tri(diag(length(labels))), arr.ind = TRUE)
   if (nrow(upper) > 0) {
-    flat <- matrix(chain$correlation, nrow = dim(chain$correlation)[1])
     index <- (upper[, "col"] - 1) * length(labels) + upper[, "row"]
-    parts[[length(parts) + 1]] <- stats::setNames(
-      as.data.frame(flat[, index, drop = FALSE]),
+    correlation <- matrix(chain$correlation,
+                          nrow = dim(chain$correlation)[1])
+    parts[[length(parts) + 1]] <- flat(
+      correlation[, index, drop = FALSE],
       paste0("correlation[", labels[upper[, "row"]], ",",
              labels[upper[, "col"]], "]")
     )
   }
-  return(as.matrix(do.call(cbind, parts)))
+  return(do.call(cbind, parts))
 }
 
 # The largest split R-hat of any stored scalar of one chain, ignoring
