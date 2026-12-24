@@ -18,7 +18,8 @@
 }
 
 # MOTIVE-like: SBS96 (3 signatures) and TOYA (2), correlated
-.toy_motive <- function(musica, model_id = "motive_toy", overwrite = FALSE) {
+.toy_motive <- function(musica, model_id = "motive_toy", overwrite = FALSE,
+                        draws = S4Vectors::SimpleList()) {
   utils::data("res", package = "musicatk", envir = environment())
   withr::with_seed(1, {
     samples <- sample_names(musica)
@@ -56,7 +57,7 @@
         engine = "stan", algorithm = "nuts", seed = 1,
         versions = c(musicatk = "2.7.38")
       ),
-      overwrite = overwrite
+      draws = draws, overwrite = overwrite
     )
   })
 }
@@ -64,7 +65,8 @@
 # MOTET-like: processes MP1-MP3 in SBS96, TOYA and TOYB; MP3 has no TOYB
 # component. The per-sample parameters are passed with their samples in
 # reverse order, to check that they are put in sample order.
-.toy_motet <- function(musica, model_id = "motet_toy", overwrite = FALSE) {
+.toy_motet <- function(musica, model_id = "motet_toy", overwrite = FALSE,
+                       draws = S4Vectors::SimpleList()) {
   utils::data("res", package = "musicatk", envir = environment())
   withr::with_seed(2, {
     samples <- sample_names(musica)
@@ -118,7 +120,7 @@
         upper = activity[, shuffled] * 1.2,
         probs = c(0.05, 0.95)
       ))),
-      overwrite = overwrite
+      draws = draws, overwrite = overwrite
     )
   })
 }

@@ -104,6 +104,8 @@ export(method_view_summary)
 export(metrics)
 export(modality)
 export(model_id)
+export(motive)
+export(motive_priors)
 export(musicatk)
 export(name_signatures)
 export(num_signatures)
@@ -118,6 +120,7 @@ export(plot_sample_counts)
 export(plot_sample_reconstruction_error)
 export(plot_signatures)
 export(plot_umap)
+export(posterior_draws)
 export(predict_and_benchmark)
 export(predict_exposure)
 export(rc)
@@ -148,6 +151,7 @@ exportClasses(result_collection)
 exportClasses(result_model)
 exportClasses(single_benchmark)
 exportMethods(updateObject)
+import(Rcpp)
 import(dplyr)
 import(ggplot2)
 import(tidyr)
@@ -164,6 +168,7 @@ importFrom(IRanges,
 )
 importFrom(MASS,glm.nb)
 importFrom(NMF,nmf)
+importFrom(RcppParallel,RcppParallelLibs)
 importFrom(S4Vectors,
   Rle,
   SimpleList,
@@ -187,7 +192,16 @@ importFrom(dplyr,
 importFrom(lsei,nnls)
 importFrom(magrittr,"%>%")
 importFrom(matrixTests,row_kruskalwallis)
-importFrom(methods,is)
+importFrom(methods,
+  is,
+  new
+)
 importFrom(rlang,.data)
+importFrom(rstan,
+  sampling,
+  vb
+)
+importFrom(rstantools,rstan_config)
 importFrom(scales,pretty_breaks)
 importFrom(utils,capture.output)
+useDynLib(musicatk, .registration = TRUE)

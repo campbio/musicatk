@@ -40,6 +40,15 @@ Conventions:
   \code{"stan"}), \code{algorithm} (such as \code{"nuts"}), \code{seed}
   and \code{versions} (a named character vector of package and engine
   versions). Fitting functions add their own entries.
+  \item \code{draws}, empty unless a fitting function was asked to keep
+  posterior draws (such as \code{motive(keep_draws = TRUE)}):
+  \code{chain}, the chain each draw came from; \code{joint}, arrays of
+  joint parameters with the draw as first dimension, named like
+  \code{other_parameters} and \code{sample_parameters}; and
+  \code{modality}, for each modality, \code{signatures} (draws x motifs
+  x signatures) and \code{exposures} (draws x signatures x samples).
+  The draws are already aligned across chains. Subsetting samples and
+  \code{\link{name_signatures}} keep them in step.
 }
 }
 \section{Slots}{
@@ -68,6 +77,9 @@ of the parameters}
 \item{\code{diagnostics}}{A named \code{SimpleList} of fit diagnostics}
 
 \item{\code{fit_settings}}{A named list of the settings used for the fit}
+
+\item{\code{draws}}{A \code{SimpleList} of posterior draws, empty unless they
+were kept (see Details)}
 }}
 
 \seealso{

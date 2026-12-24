@@ -11,6 +11,7 @@ exclusions: list(
     "renv",
     "docs",
     "man",
-    "vignettes/articles"
+    "vignettes/articles",
+    "R/stanmodels.R"
   )
 encoding: "UTF-8"

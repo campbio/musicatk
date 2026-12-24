@@ -121,6 +121,9 @@ reference:
   - '`signature_map`'
   - '`diagnostics`'
   - '`fit_settings`'
+  - '`posterior_draws`'
+  - '`motive`'
+  - '`motive_priors`'
 - title: Visualization
   desc: Functions to identify signatures and exposures from mutation count tables
   contents:

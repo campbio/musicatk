@@ -226,8 +226,22 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
   return(interval)
 }
 
-# The per-sample parameters of the joint model 'joint', and their credible
-# intervals, subset to 'samples'
+# The sample dimension (the last) of an array of draws subset to 'samples',
+# in that order. An array without sample names is returned unchanged.
+.subset_draw_samples <- function(x, samples) {
+  dims <- dim(x)
+  sample_names <- dimnames(x)[[length(dims)]]
+  if (is.null(sample_names)) {
+    return(x)
+  }
+  keep <- match(samples[samples %in% sample_names], sample_names)
+  index <- c(rep(list(TRUE), length(dims) - 1), list(keep))
+  return(do.call(`[`, c(list(x), index, list(drop = FALSE))))
+}
+
+# The per-sample parameters of the joint model 'joint', their credible
+# intervals and their draws, and the exposures draws of each modality,
+# subset to 'samples'
 .subset_joint_samples <- function(joint, samples) {
   sample_parameters <- joint@sample_parameters
   intervals <- joint@credible_intervals
@@ -241,6 +255,24 @@ subset_musica_by_annotation <- function(musica, annot_col, annot_names) {
   }
   joint@sample_parameters <- sample_parameters
   joint@credible_intervals <- intervals
+
+  draws <- .joint_draws(joint)
+  if (length(draws) > 0) {
+    for (name in intersect(names(draws$joint), names(sample_parameters))) {
+      draws$joint[[name]] <- .subset_draw_samples(draws$joint[[name]],
+                                                  samples)
+    }
+    for (modality in names(draws$modality)) {
+      modality_draws <- draws$modality[[modality]]
+      if (!is.null(modality_draws$exposures)) {
+        modality_draws$exposures <- .subset_draw_samples(
+          modality_draws$exposures, samples
+        )
+        draws$modality[[modality]] <- modality_draws
+      }
+    }
+    joint@draws <- draws
+  }
   return(joint)
 }
 
@@ -676,7 +708,7 @@ name_signatures <- function(musica, model_id, name_vector, modality = "SBS96",
   collection <- get_result_list_entry(musica, result_name)
   joint_id <- .joint_model_of(collection, modality, model_id)
   if (!is.null(joint_id)) {
-    joint <- .rename_map_signatures(
+    joint <- .rename_joint_signatures(
       get_multimodal(collection, joint_id), modality, old_names, name_vector
     )
     musica@result_list[[result_name]]@multimodal[[joint_id]] <- joint
@@ -1255,17 +1287,17 @@ setMethod(
 }
 
 # Add the slots that objects saved by earlier versions of musicatk lack:
-# genome_build, recording no build (2.7.34, ADR 0005), and the multimodal
-# slot of each result_collection, holding no joint models (2.7.38, ADR
-# 0006). Other objects are unchanged.
+# genome_build, recording no build (2.7.34, ADR 0005), the multimodal slot
+# of each result_collection, holding no joint models (2.7.38, ADR 0006),
+# and the draws slot of each joint model (2.7.39, ADR 0008). Other objects
+# are unchanged.
 .update_musica <- function(musica) {
   if (!methods::.hasSlot(musica, "genome_build")) {
     methods::slot(musica, "genome_build", check = FALSE) <- character(0)
   }
   for (result_name in names(musica@result_list)) {
     collection <- musica@result_list[[result_name]]
-    if (methods::is(collection, "result_collection") &&
-          !methods::.hasSlot(collection, "multimodal")) {
+    if (methods::is(collection, "result_collection")) {
       musica@result_list[[result_name]] <-
         .update_result_collection(collection)
     }
