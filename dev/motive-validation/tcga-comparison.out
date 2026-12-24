@@ -1,0 +1,36 @@
+MOTIVE vs research model on TCGA, 2026-12-23 
+rstan 2.32.7 | StanHeaders 2.39.1 
+100 samples; K = 10/5/5 ; 500 warmup + 500 sampling iterations; 2 chains; seed 123 
+
+Run time (seconds): research 2951 | MOTIVE 405 | speedup 7.3 
+Mean lp__ per chain: research -24213 -24201.9 | MOTIVE -24232.3 -24254.6 
+Best chains: research 2 | MOTIVE 1 
+
+ modality research_signature motive_signature cosine
+    SBS96                  1               10 1.0000
+    SBS96                  2                6 0.9996
+    SBS96                  3                1 0.9924
+    SBS96                  4                7 0.9954
+    SBS96                  5                3 1.0000
+    SBS96                  6                2 0.9999
+    SBS96                  7                5 0.9605
+    SBS96                  8                4 0.9807
+    SBS96                  9                8 0.9539
+    SBS96                 10                9 0.9999
+    DBS78                  1                4 0.9967
+    DBS78                  2                1 0.9935
+    DBS78                  3                2 1.0000
+    DBS78                  4                5 0.9999
+    DBS78                  5                3 0.9932
+     ID83                  1                4 0.9961
+     ID83                  2                3 0.9964
+     ID83                  3                2 0.9990
+     ID83                  4                1 0.9930
+     ID83                  5                5 0.9999
+
+Mean matched cosine similarity by modality:
+ DBS78   ID83  SBS96 
+0.9967 0.9969 0.9882 
+
+Correlation of matched mu (log scale): 0.992 
+Divergences: research 0 | MOTIVE 0 
