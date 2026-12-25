@@ -142,14 +142,17 @@ Returns a ggplot. Exported.
   modalities in the order of `modality`. Map each label to its current
   signature name through `signature_map(joint)`.
 - Long data.frame, one row per pair (row label, column label): `row`,
-  `column` (signature names, as factors in the plotting order), `row_modality`,
-  `column_modality` (factors in the order of `modality`), `value` (the
-  correlation), `credible` (logical: off-diagonal and `lower > 0 |
-  upper < 0`; `FALSE` on the diagonal and when there are no intervals).
-- Signature names can repeat across modalities (`Signature1` in SBS96
-  and in DBS78); `scales = "free"` in the facets keeps them apart, so
-  the factor levels are the names in order, made unique only within a
-  modality (they already are).
+  `column` (the **labels**, as factors in the plotting order; `row`'s
+  levels reversed), `row_modality`, `column_modality` (factors in the
+  order of `modality`), `row_signature`, `column_signature` (the current
+  signature names), `value` (the correlation), `credible` (logical:
+  off-diagonal and `lower > 0 | upper < 0`; `FALSE` on the diagonal and
+  when there are no intervals).
+- The axes are built on labels, not names, because signature names repeat
+  across modalities (`Signature1` in SBS96 and in DBS78) and one set of
+  factor levels is shared by all facets; the axis text shows the names
+  through `scale_x_discrete(labels = )` / `scale_y_discrete(labels = )`.
+  (Changed while building: the first version used names as levels.)
 
 ### Ordering (`.cluster_within_modality(correlation, labels_by_modality)`)
 
@@ -172,7 +175,8 @@ Returns a ggplot. Exported.
   diagonal have `value` set to `NA`; `na.value = "grey85"`.
 - Marks (when intervals exist and `credible_only = FALSE`): a
   `geom_point(data = credible rows, size = 1, colour = "black")` layer.
-  Caption: `"• <level>% credible interval excludes 0"` with
+  Caption: `"Dots: <level>% credible interval excludes 0"` (ASCII, as a
+  bullet may not render in the mono PDF font `.gg_default_theme()` uses) with
   `<level> = round(100 * diff(range(probs)))`. With `credible_only =
   TRUE` the caption is `"Grey: <level>% credible interval includes 0"`.
   No caption without intervals.
@@ -219,8 +223,9 @@ column counts every successful chain as `kept`.
 - `ggplot(aes(x = factor(chain), y = value, colour = status)) +
   geom_point(size = 2.5) + facet_wrap(~ metric, scales = "free_y")`;
   colours: kept `"#1B7837"`, not kept `"grey50"`, failed `"#B2182B"`
-  (`drop = FALSE` not needed; only present levels show). x title
-  "Chain", no y title.
+  (only present levels show in the legend). The x axis keeps every
+  chain (`scale_x_discrete(drop = FALSE)`), so a failed chain, which has
+  no values, keeps an empty place. x title "Chain", no y title.
 - A dashed `geom_hline` at the R-hat threshold, in the `max_rhat` panel
   only (its own data.frame with the metric factor).
 - If no metric is left (all `NA`), stop:
@@ -258,8 +263,11 @@ column counts every successful chain as `kept`.
 `per_chain` (3 chains: 1 kept, 2 not kept, 3 failed; all the columns
 `motive()` writes), `lp_trace` (chains 1 and 2, 10 warmup + 10 sampling
 iterations) and `per_parameter` (a few rows of each group, using the toy
-model's labels). `.toy_motive()` gains a `diagnostics` argument
-(default: today's value), so tests can pass `.toy_diagnostics()`.
+model's labels); `advi = TRUE` gives an ADVI-like `per_chain` only.
+`.toy_motive()` gains a `diagnostics` argument (default: today's value),
+so tests can pass `.toy_diagnostics()`, and an `intervals` argument
+(default `TRUE`; `FALSE` stores no credible intervals, for test 4). Its
+`fit_settings` gain `control = list(rhat_threshold = 1.05)`.
 
 ### `tests/testthat/test-plot-multimodal.R` (no Stan)
 
