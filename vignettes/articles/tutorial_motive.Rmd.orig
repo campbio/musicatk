@@ -76,8 +76,10 @@ query <- GDCquery(
   data.format = "maf"
 )
 
-# Download them and read them into one table
-GDCdownload(query)
+# Download them and read them into one table. The files come down in
+# chunks, because asking for all of them at once can return a corrupt
+# archive.
+GDCdownload(query, files.per.chunk = 100)
 maf <- GDCprepare(query)
 
 # Pull the variants out of the table
@@ -140,15 +142,26 @@ step, so `cores` lets the chains run in parallel.
 # Fit the three modalities jointly
 lung <- motive(lung,
   modality = c("SBS96", "DBS78", "IND83"),
-  num_signatures = 7,
+  num_signatures = c(SBS96 = 6, DBS78 = 3, IND83 = 4),
   cores = 4
 )
 ```
 
+Each modality gets its own number of signatures, and the numbers differ a
+lot here. These are exome data, where a tumor carries hundreds of single
+base substitutions but often fewer than ten double base substitutions, so
+the smaller tables cannot support as many signatures.
+
+Choosing those numbers matters, because MOTIVE keeps every signature it is
+given. A signature the data do not need is not emptied out; it settles at
+a low average exposure and soaks up noise, and a real process can end up
+split across two signatures. It is worth fitting a few values and keeping
+the one whose signatures match known processes most cleanly.
+
 The model is stored under a name built from the numbers of signatures.
 
 ```{r model_id}
-model <- "motive_7_7_7"
+model <- "motive_6_3_4"
 ```
 
 # Checking that the model converged

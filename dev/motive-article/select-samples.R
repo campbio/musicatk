@@ -28,8 +28,8 @@
 #
 # Intermediate results are cached in MOTIVE_ARTICLE_CACHE (by default
 # ~/.cache/musicatk-motive-article), so a second run skips the download and
-# the count tables. MOTIVE_ARTICLE_K sets the number of signatures of the
-# test fit (one number for all three modalities, by default 7).
+# the count tables. The thresholds and the number of signatures of the test
+# fit are set at the top of the script.
 
 suppressPackageStartupMessages({
   library(musicatk)
@@ -40,7 +40,6 @@ cache_dir <- path.expand(
   Sys.getenv("MOTIVE_ARTICLE_CACHE", "~/.cache/musicatk-motive-article")
 )
 dir.create(cache_dir, showWarnings = FALSE, recursive = TRUE)
-test_k <- as.integer(Sys.getenv("MOTIVE_ARTICLE_K", "7"))
 barcode_file <- file.path("inst", "extdata", "motive_tcga_lung_samples.txt")
 if (!dir.exists(dirname(barcode_file))) {
   stop("Run this script from the repository root.")
@@ -49,7 +48,11 @@ if (!dir.exists(dirname(barcode_file))) {
 # Selection parameters. Each is printed below, so the recorded output says
 # exactly how the samples were chosen.
 target_n <- 100L
-min_counts <- c(SBS96 = 50, DBS78 = 5, IND83 = 10)
+# Only one mutation is asked for in the smaller tables: these are exome
+# data, where mismatch repair samples have very few double base
+# substitutions and UV samples very few indels, so a higher minimum drops
+# exactly the samples the article is about
+min_counts <- c(SBS96 = 50, DBS78 = 1, IND83 = 1)
 mmr_sigs <- c("SBS6", "SBS14", "SBS15", "SBS20", "SBS21", "SBS26", "SBS44")
 uv_sigs <- c("SBS7a", "SBS7b", "SBS7c", "SBS7d")
 smoking_sig <- "SBS4"
@@ -59,6 +62,11 @@ smoking_min_prop <- 0.25
 projects <- c("TCGA-LUAD", "TCGA-LUSC")
 genome <- "hg38"
 modalities <- c("SBS96", "DBS78", "IND83")
+# The number of signatures of the test fit. The model keeps every
+# signature it is given: unneeded ones settle at a low mean exposure and
+# absorb noise rather than emptying out, so these follow the processes the
+# samples are expected to carry.
+test_k <- c(SBS96 = 6, DBS78 = 3, IND83 = 4)
 seed <- 1
 
 cat("MOTIVE article sample selection,", format(Sys.Date()), "\n")
@@ -66,8 +74,8 @@ cat("musicatk", as.character(packageVersion("musicatk")),
     "| TCGAbiolinks", as.character(packageVersion("TCGAbiolinks")),
     "| rstan", as.character(packageVersion("rstan")), "\n")
 cat("Projects:", paste(projects, collapse = ", "), "| genome", genome, "\n")
-cat("Target samples:", target_n, "| test fit K =", test_k,
-    "for each of", paste(modalities, collapse = ", "), "\n")
+cat("Target samples:", target_n, "| test fit K =",
+    paste(modalities, test_k[modalities], sep = " ", collapse = ", "), "\n")
 cat("Minimum counts per table:",
     paste(names(min_counts), min_counts, sep = " ", collapse = ", "), "\n")
 cat("Minimum exposure proportion: MMR", mmr_min_prop, "| UV", uv_min_prop,
@@ -103,7 +111,10 @@ downloaded <- cached("variants", {
       experimental.strategy = "WXS",
       data.format = "maf"
     )
-    GDCdownload(query, directory = file.path(cache_dir, "GDCdata"))
+    # In chunks: the GDC sometimes returns a corrupt archive when all of
+    # a project's files are asked for at once
+    GDCdownload(query, directory = file.path(cache_dir, "GDCdata"),
+                files.per.chunk = 100)
     maf <- GDCprepare(query, directory = file.path(cache_dir, "GDCdata"))
     project_variants <- extract_variants_from_matrix(maf)
     project_samples <- unique(as.character(project_variants$sample))
@@ -156,11 +167,13 @@ cat("Median counts of those samples:",
 
 # COSMIC exposures, to see which processes each sample carries ---------
 
-exposure_props <- cached("cosmic_sbs", {
-  cat("Predicting COSMIC v3.6 SBS exposures for", length(enough),
-      "samples\n")
+# Predicted for every sample, not only the candidates, so the cache stays
+# valid when the thresholds above change
+exposure_props <- cached("cosmic_all", {
+  cat("Predicting COSMIC v3.6 SBS exposures for all",
+      ncol(counts[["SBS96"]]), "samples\n")
   data(cosmic_v3_6_sbs_sigs_grch38, package = "musicatk")
-  musica <- create_musica_from_counts(counts[["SBS96"]][, enough], "SBS96")
+  musica <- create_musica_from_counts(counts[["SBS96"]], "SBS96")
   predict_exposure(
     musica = musica, modality = "SBS96",
     signature_res = cosmic_v3_6_sbs_sigs_grch38, algorithm = "lda",
@@ -169,6 +182,7 @@ exposure_props <- cached("cosmic_sbs", {
   exposure <- exposures(get_model(musica, "result", "SBS96", "cosmic"))
   sweep(exposure, 2, colSums(exposure), "/")
 })
+exposure_props <- exposure_props[, enough]
 
 process_prop <- function(signature_names) {
   present <- intersect(signature_names, rownames(exposure_props))
@@ -234,8 +248,9 @@ cat("Wrote", length(selected), "barcodes to", barcode_file, "\n\n")
 
 # The test fit ----------------------------------------------------------
 
-cat("Fitting MOTIVE with K =", test_k, "for each modality on",
-    length(selected), "samples\n")
+cat("Fitting MOTIVE with K =",
+    paste(modalities, test_k[modalities], sep = " ", collapse = ", "),
+    "on", length(selected), "samples\n")
 g <- select_genome(genome)
 fit_variants <- variants[variants$sample %in% selected, ]
 fit_musica <- create_musica_from_variants(fit_variants, g, verbose = FALSE)
@@ -248,8 +263,7 @@ elapsed <- system.time({
     cores = 4, seed = seed
   )
 })
-model_id <- paste(c("motive", rep(test_k, length(modalities))),
-                  collapse = "_")
+model_id <- paste(c("motive", test_k[modalities]), collapse = "_")
 cat("\nFit time (seconds):", round(elapsed[["elapsed"]]), "\n\n")
 
 joint <- get_multimodal(fit_musica, "result", model_id)
