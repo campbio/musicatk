@@ -25,8 +25,8 @@ knitr::opts_chunk$set(
 ```
 
 *Computed with musicatk `r packageVersion("musicatk")` on `r Sys.Date()`.
-The code below downloads about 100 MB from the Genomic Data Commons and
-fits a Bayesian model, which takes a while.*
+The code below downloads about 120 MB from the Genomic Data Commons, and
+fitting the model takes roughly ten minutes on four cores.*
 
 # Why fit several mutation types together
 
@@ -86,12 +86,13 @@ maf <- GDCprepare(query)
 variants <- extract_variants_from_matrix(maf)
 ```
 
-Rather than every lung tumor, this article uses about a hundred of them,
-chosen so that several processes are clearly present and each one marks
-more than one modality: tumors whose mismatch repair has failed, a few
-with ultraviolet light damage, and tobacco smoking tumors with many
-mutations. The list of samples ships with musicatk, and the script that
-built it is `dev/motive-article/select-samples.R` in the
+Rather than every lung tumor, this article uses a hundred of them, chosen
+so that several processes are clearly present and each one marks more
+than one modality: the few whose mismatch repair has failed, which
+accumulate indels as well as substitutions; the handful with clear
+ultraviolet damage; and heavy smokers for the rest. The list of samples
+ships with musicatk, and the script that built it is
+`dev/motive-article/select-samples.R` in the
 [musicatk repository](https://github.com/campbio/musicatk).
 
 ```{r select_samples}
@@ -167,25 +168,36 @@ model <- "motive_6_3_4"
 # Checking that the model converged
 
 MOTIVE estimates its parameters by sampling, running several independent
-chains. Before reading any result, check that the chains agreed with each
-other. `plot_diagnostics()` shows this in three ways.
-
-The first compares the chains.
+chains. Nothing in the model fixes which signature is numbered first, so
+two chains can find the same signatures in a different order. MOTIVE
+matches them up, ranks the chains, and by default keeps the single best
+one. Check the chains before reading any result.
 
 ```{r diagnostics_chains, fig.alt = "Summary of each MOTIVE chain"}
 plot_diagnostics(lung, model, type = "chains")
 ```
 
-The second shows how the log posterior density moved during the run. A
-chain that has settled wanders around one level instead of drifting.
+The kept chain is marked. The top panels score how well each chain fits
+the data, and the bottom ones are the warnings to watch: the largest
+split R-hat within a chain, which should sit below the dashed threshold,
+and the number of divergent transitions, which should be zero or close
+to it. Chains that are not kept still matter, because several chains
+landing at much the same place is the evidence that the fit is
+repeatable.
+
+The next view shows how the log posterior density moved during each run.
+A chain that has settled wanders around one level instead of drifting;
+the early climb is the warmup finding its way there.
 
 ```{r diagnostics_trace, fig.alt = "Log posterior trace of each chain"}
 plot_diagnostics(lung, model, type = "trace")
 ```
 
-The third summarizes the parameters themselves. R-hat compares the chains
-that were kept; values near 1 mean they agree. The effective sample size
-says how many independent draws the run is worth.
+The last view summarizes the parameters themselves, by group. R-hat near
+1 means the draws are well mixed, and the effective sample size says how
+many independent draws the run is worth. A handful of parameters with a
+low effective sample size among thousands is normal; whole groups with
+one would not be.
 
 ```{r diagnostics_parameters, fig.alt = "R-hat and effective sample size by parameter group"}
 plot_diagnostics(lung, model, type = "parameters")
@@ -232,41 +244,62 @@ ind_matches <- compare_cosmic_v3(lung, model, "genome",
 
 Later plots are easier to read when the signatures carry the name of the
 process rather than a number, so name each one after the COSMIC signature
-it matches best. Signatures that match nothing in the catalogue keep
-their number.
+it resembles most. The table below gives that closest match and how
+similar it is, as a cosine between 0 and 1.
 
 ```{r cosmic_names, echo = FALSE}
-# Plumbing: the best COSMIC match of each fitted signature. The matches
-# are sorted by similarity, so the first row for a signature is its best
-# match, and signatures with no match above the threshold keep their name.
-best_names <- function(matches, signature_names) {
-  best <- matches[!duplicated(matches$x_sig_name), ]
-  names <- signature_names
-  found <- match(signature_names, best$x_sig_name)
-  names[!is.na(found)] <- best$y_sig_name[found[!is.na(found)]]
-  make.unique(names, sep = "_")
+# Plumbing: the closest COSMIC signature to each fitted signature, by
+# cosine similarity, whether or not it passed the threshold above
+closest_cosmic <- function(fitted, reference) {
+  similarity <- t(apply(fitted, 2, function(signature) {
+    apply(reference, 2, function(other) {
+      sum(signature * other) / sqrt(sum(signature^2) * sum(other^2))
+    })
+  }))
+  best <- max.col(similarity)
+  data.frame(
+    signature = colnames(fitted),
+    # Made unique: two signatures can be closest to the same COSMIC one
+    cosmic = make.unique(colnames(reference)[best], sep = "_"),
+    cosine = round(similarity[cbind(seq_along(best), best)], 3)
+  )
 }
-sbs_names <- best_names(sbs_matches, colnames(signatures(
-  get_model(lung, "result", "SBS96", model)
-)))
-dbs_names <- best_names(dbs_matches, colnames(signatures(
-  get_model(lung, "result", "DBS78", model)
-)))
-ind_names <- best_names(ind_matches, colnames(signatures(
-  get_model(lung, "result", "IND83", model)
-)))
+data(cosmic_v3_6_sbs_sigs_grch38)
+data(cosmic_v3_6_dbs_sigs_grch38)
+data(cosmic_v3_6_indel_sigs)
+sbs_best <- closest_cosmic(
+  signatures(get_model(lung, "result", "SBS96", model)),
+  signatures(cosmic_v3_6_sbs_sigs_grch38)
+)
+dbs_best <- closest_cosmic(
+  signatures(get_model(lung, "result", "DBS78", model)),
+  signatures(cosmic_v3_6_dbs_sigs_grch38)
+)
+ind_best <- closest_cosmic(
+  signatures(get_model(lung, "result", "IND83", model)),
+  signatures(cosmic_v3_6_indel_sigs)
+)
 ```
 
-```{r name_signatures}
-# The names each modality's signatures will carry from here on
-sbs_names
-dbs_names
-ind_names
+```{r show_best}
+sbs_best
+dbs_best
+ind_best
+```
 
-# Rename them in the model
-name_signatures(lung, model, sbs_names, modality = "SBS96")
-name_signatures(lung, model, dbs_names, modality = "DBS78")
-name_signatures(lung, model, ind_names, modality = "IND83")
+The single base substitution signatures match the catalogue closely. The
+double base substitution and indel signatures match it less closely,
+which is what the small tables lead one to expect: a tumor here carries
+hundreds of single base substitutions but only a handful of the others,
+so those signatures are estimated from much less data. Names are a
+convenience, and a signature with a middling cosine is a resemblance, not
+an identification.
+
+```{r name_signatures}
+# Name each signature after its closest COSMIC match
+name_signatures(lung, model, sbs_best$cosmic, modality = "SBS96")
+name_signatures(lung, model, dbs_best$cosmic, modality = "DBS78")
+name_signatures(lung, model, ind_best$cosmic, modality = "IND83")
 ```
 
 # The exposures
@@ -291,20 +324,57 @@ The joint part of the model holds parameters that span the modalities.
 signature across the samples, on the natural scale of mutation counts,
 and `credible_intervals()` gives the range the model considers plausible.
 
-```{r mu}
+```{r joint}
 # The joint part of the model
 joint <- get_multimodal(lung, "result", model)
 
 # Average exposure of every signature, with its credible interval
 mu <- other_parameters(joint)$mu
 mu_interval <- credible_intervals(joint)$mu
-data.frame(
-  signature = names(mu),
+```
+
+```{r mu_table, echo = FALSE}
+# Plumbing: the averages in a table, with the names given above. The
+# joint parameters are labelled by position, so the labels are translated
+# through the signature map.
+map <- signature_map(joint)
+named <- setNames(map$signature, map$label)
+modality_of <- setNames(map$modality, map$label)
+average_exposure <- data.frame(
+  signature = paste(modality_of[names(mu)], named[names(mu)], sep = ":"),
   average = round(mu, 1),
   lower = round(mu_interval$lower, 1),
-  upper = round(mu_interval$upper, 1)
+  upper = round(mu_interval$upper, 1),
+  row.names = NULL
 )
+# Stop the knit if a process the text below names is no longer found
+expected <- c(
+  "SBS96:SBS4", "SBS96:SBS15", "SBS96:SBS7b",
+  "DBS78:DBS2", "DBS78:DBS1", "IND83:ID3", "IND83:ID2"
+)
+missing <- setdiff(expected, average_exposure$signature)
+if (length(missing) > 0) {
+  stop("These signatures are no longer in the fit: ",
+    paste(missing, collapse = ", "),
+    ". The text below needs rewriting."
+  )
+}
+exposure_of <- function(label) {
+  average_exposure$average[average_exposure$signature == label]
+}
 ```
+
+```{r show_mu}
+average_exposure
+```
+
+The averages say how sparse the smaller tables are. The smoking
+signature SBS4 contributes about `r exposure_of("SBS96:SBS4")` mutations
+to an average sample, while its double base substitution counterpart
+DBS2 contributes about `r exposure_of("DBS78:DBS2")` and its indel
+counterpart ID3 about `r exposure_of("IND83:ID3")`. The signatures that
+matched the catalogue poorly also sit at low averages, which is what a
+signature the data do not really need looks like.
 
 # How the modalities move together
 
@@ -332,6 +402,81 @@ rest.
 ```{r correlation_credible, fig.alt = "Only the correlations whose credible interval excludes zero"}
 plot_correlation(lung, model, credible_only = TRUE)
 ```
+
+The numbers behind the plot are worth reading directly. Below are the
+most strongly correlated pairs of signatures from different modalities,
+each with the range the model considers plausible.
+
+```{r cross_correlations, echo = FALSE}
+# Plumbing: every pair of signatures from two different modalities, most
+# strongly correlated first
+correlation <- other_parameters(joint)$correlation
+lower <- credible_intervals(joint)$correlation$lower
+upper <- credible_intervals(joint)$correlation$upper
+map <- signature_map(joint)
+named <- setNames(map$signature, map$label)
+modality_of <- setNames(map$modality, map$label)
+pairs <- expand.grid(
+  first = rownames(correlation), second = colnames(correlation),
+  stringsAsFactors = FALSE
+)
+pairs <- pairs[modality_of[pairs$first] < modality_of[pairs$second], ]
+cross <- data.frame(
+  first = paste(modality_of[pairs$first], named[pairs$first], sep = ":"),
+  second = paste(modality_of[pairs$second], named[pairs$second], sep = ":"),
+  correlation = round(correlation[cbind(pairs$first, pairs$second)], 2),
+  lower = round(lower[cbind(pairs$first, pairs$second)], 2),
+  upper = round(upper[cbind(pairs$first, pairs$second)], 2)
+)
+cross <- cross[order(-cross$correlation), ]
+rownames(cross) <- NULL
+```
+
+```{r show_cross}
+head(cross, 10)
+```
+
+```{r pair_helper, echo = FALSE}
+# Plumbing: one pair's correlation, written as "0.86 (0.76 to 0.93)"
+pair_correlation <- function(a, b) {
+  row <- cross[(cross$first == a & cross$second == b) |
+    (cross$first == b & cross$second == a), ]
+  if (nrow(row) != 1) {
+    stop("No correlation between ", a, " and ", b)
+  }
+  paste0(
+    sprintf("%.2f", row$correlation), " (", sprintf("%.2f", row$lower),
+    " to ", sprintf("%.2f", row$upper), ")"
+  )
+}
+```
+
+Read the top of that table against what is known about these tumors, and
+the three processes separate cleanly.
+
+**Tobacco smoke.** The strongest pair in the whole table is SBS4 with
+DBS2, at `r pair_correlation("SBS96:SBS4", "DBS78:DBS2")`, and SBS4 with
+ID3 is next, at `r pair_correlation("SBS96:SBS4", "IND83:ID3")`. The two
+non-substitution signatures also go together, DBS2 with ID3 at
+`r pair_correlation("DBS78:DBS2", "IND83:ID3")`. Fitted separately,
+these would be three unconnected signatures in three analyses; here they
+are one process seen three ways.
+
+**Failed mismatch repair.** SBS15 goes with the indel signature ID2 at
+`r pair_correlation("SBS96:SBS15", "IND83:ID2")`. Tumors that cannot
+repair mismatches accumulate both the substitutions and the short
+insertions and deletions that slippage at repeats leaves behind.
+
+**Ultraviolet light.** SBS7b goes with DBS1 at
+`r pair_correlation("SBS96:SBS7b", "DBS78:DBS1")`. This one rests on
+only the three sun-damaged tumors in the cohort, and the width of its
+interval shows that: the model is sure the two rise together, but not
+how strongly.
+
+Lower down the table the correlations weaken and their intervals start
+to include zero. The first such pair joins the two signatures that
+matched the catalogue worst, which is the sort of pair that carries
+little meaning.
 
 # Session information
 

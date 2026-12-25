@@ -60,6 +60,20 @@ be split across two signatures rather than left unused. The maintainer
 then fixes K for the article (7/7/7 or other values); if the fit shows a
 model problem, it becomes its own issue rather than part of this work.
 
+*Resolved, 2026-12-25.* The K = 7 fit confirmed the concern: DBS had one
+real signature (DBS2) and six at a mean exposure near 1, indels one (ID3)
+and six near 2, and SBS4 was split across two signatures. Unneeded
+signatures settle at a floor and absorb noise rather than emptying out.
+
+The first selection also found only 3 of the 5 mismatch repair samples
+and 1 of the 3 UV samples, because the minimum counts (5 DBS, 10 indels)
+drop exactly those samples: these are exome data, where mismatch repair
+tumours make few DBS and UV tumours few indels. The maintainer chose a
+minimum of one mutation per table, which keeps all of them, and
+K = 6 (SBS96), 3 (DBS78), 4 (IND83). That fit gives every expected
+process a counterpart in another modality, and the article is written
+from it. No model defect, so no issue was opened.
+
 ## The article: precomputed
 
 As in decontX (its ADR 0007 and `dev/plans/2026-11-23-full-data-articles.md`):
@@ -104,14 +118,21 @@ Written for novices who copy code as is (standards, "User-facing code").
    then `"trace"`, then `"parameters"`; what good convergence looks like.
 5. **Signatures.** `plot_signatures()` for each modality;
    `compare_cosmic_v3()` for each; `name_signatures()` with names from
-   the matches.
+   the matches. The names come from the closest match by cosine, not
+   from the comparison's threshold, so a signature that resembles the
+   catalogue only loosely is still named; the article prints each
+   signature's match and cosine and says that a middling cosine is a
+   resemblance, not an identification.
 6. **Exposures.** `plot_exposures()` for each modality, and the mean
    exposure of each signature with its credible interval
    (`other_parameters()`, `credible_intervals()`), showing which
    signatures carry the mutations.
 7. **Correlations across modalities.** `plot_correlation()`, with and
    without `credible_only = TRUE`; reading SBS4 with DBS2 and ID3, MMR
-   with ID1/ID2, UV with DBS1.
+   with ID1/ID2, UV with DBS1. The article also prints the strongest
+   cross-modality pairs with their credible intervals, so its claims
+   rest on numbers rather than on the colours of the heatmap, and quotes
+   those numbers through inline R.
 8. **Session information.**
 
 ## Other changes
