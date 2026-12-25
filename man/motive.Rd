@@ -147,8 +147,12 @@ holds the correlation of the log exposures (\code{correlation}), each
 signature's mean exposure (\code{mu}) and coefficient of variation
 (\code{sigma}), read with \code{\link{other_parameters}} and
 \code{\link{credible_intervals}}; per-chain and per-parameter
-diagnostics (\code{\link{diagnostics}}); and the settings and priors
-used (\code{\link{fit_settings}}).
+diagnostics (\code{\link{diagnostics}}), and for NUTS the log posterior
+density (\code{lp__}) of every iteration of every chain, warmup
+included (\code{diagnostics()$lp_trace}); and the settings and priors
+used (\code{\link{fit_settings}}). \code{\link{plot_correlation}} and
+\code{\link{plot_diagnostics}} plot the correlation and the
+diagnostics.
 
 \strong{Draws.} With \code{keep_draws = TRUE}, the aligned draws of the
 kept chains are stored too, read with \code{\link{posterior_draws}}.

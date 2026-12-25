@@ -456,6 +456,15 @@ test_that("motive() fits and stores a NUTS model", {
     "correlation[SBS96:Signature1,TOYA:Signature1]" %in%
       per_parameter$parameter
   )
+  # Every iteration's lp__ of every chain, warmup included
+  lp_trace <- diagnostics(joint)$lp_trace
+  expect_named(lp_trace, c("chain", "iteration", "warmup", "lp"))
+  expect_identical(nrow(lp_trace), 240L)
+  expect_identical(sort(unique(lp_trace$chain)),
+                   per_chain$chain[per_chain$status == "ok"])
+  expect_identical(lp_trace$warmup, lp_trace$iteration <= 60)
+  expect_setequal(lp_trace$iteration, 1:120)
+  expect_true(all(is.finite(lp_trace$lp)))
   settings <- fit_settings(joint)
   expect_named(settings, c(
     "engine", "algorithm", "seed", "chains", "iter_warmup", "iter_sampling",
@@ -527,6 +536,7 @@ test_that("motive() fits with ADVI", {
   reference <- which(per_chain$reference)
   expect_identical(per_chain$amlp[reference], max(per_chain$amlp[ok]))
   expect_null(diagnostics(joint)$per_parameter)
+  expect_null(diagnostics(joint)$lp_trace)
   # Each run gives exactly iter_sampling draws
   expect_length(posterior_draws(joint)$chain, 40)
   saved <- readRDS(fit_file)

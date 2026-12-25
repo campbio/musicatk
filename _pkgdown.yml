@@ -124,6 +124,8 @@ reference:
   - '`posterior_draws`'
   - '`motive`'
   - '`motive_priors`'
+  - '`plot_correlation`'
+  - '`plot_diagnostics`'
 - title: Visualization
   desc: Functions to identify signatures and exposures from mutation count tables
   contents:
