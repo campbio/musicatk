@@ -222,7 +222,10 @@ column counts every successful chain as `kept`.
   only those present as columns and not all `NA`.
 - `ggplot(aes(x = factor(chain), y = value, colour = status)) +
   geom_point(size = 2.5) + facet_wrap(~ metric, scales = "free_y")`;
-  colours: kept `"#1B7837"`, not kept `"grey50"`, failed `"#B2182B"`
+  colour legend title "Status"; colours: kept `"#1B7837"`, not kept
+  `"grey50"`, failed `"#B2182B"`. With `motive()` output a failed chain
+  has only `NA` metrics and no `lp_trace` rows, so `failed` never shows
+  in either plot; the level is kept for other fitters
   (only present levels show in the legend). The x axis keeps every
   chain (`scale_x_discrete(drop = FALSE)`), so a failed chain, which has
   no values, keeps an empty place. x title "Chain", no y title.
@@ -238,10 +241,11 @@ column counts every successful chain as `kept`.
   all rows, plus a `geom_rect` (`fill = "grey90"`, behind the lines)
   from iteration 0.5 to the last warmup iteration + 0.5.
 - `ggplot(aes(x = iteration, y = lp, group = chain, colour =
-  factor(chain), linewidth = kept))`, with `geom_line()`;
-  `scale_linewidth_manual(values = c(kept = 0.6, other = 0.25))` where
-  `kept` is whether the chain's status is `kept`; legend title "Chain"
-  for colour, "Kept" for linewidth. Colours `.discrete_colors(n_chains)`.
+  factor(chain), linewidth = status))`, with `geom_line()`;
+  `scale_linewidth_manual(values = c(kept = 0.7, "not kept" = 0.3,
+  failed = 0.3))`; legend title "Chain" for colour, "Status" for
+  linewidth, matching the "chains" plot. (Changed while building from a
+  two-level `kept` variable.) Colours `.discrete_colors(n_chains)`.
   x title "Iteration", y title "Log posterior (lp__)".
 
 ### `type = "parameters"`
@@ -259,7 +263,7 @@ column counts every successful chain as `kept`.
 
 ### `tests/testthat/helper-multimodal.R`
 
-`.toy_diagnostics(per_chain_only = FALSE)`: a `SimpleList` with
+`.toy_diagnostics(advi = FALSE)`: a `SimpleList` with
 `per_chain` (3 chains: 1 kept, 2 not kept, 3 failed; all the columns
 `motive()` writes), `lp_trace` (chains 1 and 2, 10 warmup + 10 sampling
 iterations) and `per_parameter` (a few rows of each group, using the toy

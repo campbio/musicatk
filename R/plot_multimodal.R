@@ -150,7 +150,7 @@ NULL
 #' @param text_size Size of the text. Default \code{10}.
 #' @return A ggplot object.
 #' @seealso \code{\link{motive}}, \code{\link{get_multimodal}},
-#' \code{\link{plot_diagnostics}}
+#' \code{\link{diagnostics}}, \code{\link{plot_diagnostics}}
 #' @export
 #' @examples
 #' \donttest{
@@ -315,7 +315,7 @@ plot_correlation <- function(musica, model_id, result_name = "result",
     ggplot2::geom_point(size = 2.5) +
     ggplot2::facet_wrap(~metric, scales = "free_y") +
     ggplot2::scale_x_discrete(drop = FALSE) +
-    ggplot2::scale_colour_manual(values = .status_colors, name = "Chain") +
+    ggplot2::scale_colour_manual(values = .status_colors, name = "Status") +
     ggplot2::labs(x = "Chain", y = NULL)
   rhat_label <- "Largest split R-hat"
   if (!is.null(threshold) && rhat_label %in% data$metric) {
@@ -417,7 +417,7 @@ plot_correlation <- function(musica, model_id, result_name = "result",
 #' @param text_size Size of the text. Default \code{10}.
 #' @return A ggplot object.
 #' @seealso \code{\link{motive}}, \code{\link{diagnostics}},
-#' \code{\link{plot_correlation}}
+#' \code{\link{get_multimodal}}, \code{\link{plot_correlation}}
 #' @export
 #' @examples
 #' \donttest{

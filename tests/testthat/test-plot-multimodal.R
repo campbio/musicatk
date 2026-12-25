@@ -194,6 +194,10 @@ test_that("plot_diagnostics() draws the lp__ trace of each chain", {
   expect_false(any(p$data$warmup))
   expect_setequal(as.character(p$data$status), c("kept", "not kept"))
   expect_false("GeomRect" %in% .layer_geoms(p))
+  # The kept chain is drawn thicker
+  lines <- ggplot2::layer_data(p, 1)
+  expect_gt(unique(lines$linewidth[lines$group == 1]),
+            unique(lines$linewidth[lines$group == 2]))
   p <- plot_diagnostics(m, "motive_toy", type = "trace", warmup = TRUE)
   expect_identical(nrow(p$data), 40L)
   expect_identical(.layer_geoms(p)[1], "GeomRect")

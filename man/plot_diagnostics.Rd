@@ -78,5 +78,5 @@ plot_diagnostics(musica, "motive_2", type = "parameters")
 }
 \seealso{
 \code{\link{motive}}, \code{\link{diagnostics}},
-\code{\link{plot_correlation}}
+\code{\link{get_multimodal}}, \code{\link{plot_correlation}}
 }
