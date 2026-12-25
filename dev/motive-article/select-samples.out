@@ -1,0 +1,434 @@
+MOTIVE article sample selection, 2026-12-25 
+musicatk 2.7.41 | TCGAbiolinks 2.40.0 | rstan 2.32.7 
+Projects: TCGA-LUAD, TCGA-LUSC | genome hg38 
+Target samples: 100 | test fit K = SBS96 6, DBS78 3, IND83 4 
+Minimum counts per table: SBS96 50, DBS78 1, IND83 1 
+Minimum exposure proportion: MMR 0.2 | UV 0.2 | smoking 0.25 
+MMR signatures: SBS6, SBS14, SBS15, SBS20, SBS21, SBS26, SBS44 
+UV signatures: SBS7a, SBS7b, SBS7c, SBS7d 
+
+Reading variants from the cache
+Lung samples with variants: 1160 
+By tumour type: LUAD 616, LUSC 544 
+
+Reading counts from the cache
+Samples in every table: 1160 
+Samples with enough mutations in all three tables: 924 
+Median counts of those samples: SBS96 268, DBS78 4, IND83 9 
+
+Reading cosmic_all from the cache
+
+Selected samples
+Mismatch repair deficient: 5 samples (LUAD 2, LUSC 3)
+                       sample type proportion SBS96 DBS78 IND83
+ TCGA-63-A5MM-01A-11D-A26M-08 LUSC      0.655  1174     1   145
+ TCGA-21-1080-01A-01W-0782-08 LUSC      0.453   943     6   172
+ TCGA-86-A4JF-01A-11D-A24P-08 LUAD      0.353  1298    12   146
+ TCGA-95-7567-01A-11D-2063-08 LUAD      0.247   923     8    63
+ TCGA-94-8490-01A-11D-2323-08 LUSC      0.245   942     3   112
+
+UV: 3 samples (LUSC 3)
+                       sample type proportion SBS96 DBS78 IND83
+ TCGA-90-A4ED-01A-31D-A257-08 LUSC      0.903  2162   107     5
+ TCGA-18-3409-01A-01D-0983-08 LUSC      0.886  3314   160    13
+ TCGA-21-1079-01A-01W-0782-08 LUSC      0.815  1856    97     9
+
+Smoking: 92 samples (LUAD 70, LUSC 22)
+                       sample type proportion SBS96 DBS78 IND83
+ TCGA-17-Z031-01A-01W-0746-08 LUAD      0.401  2306    53    55
+ TCGA-55-8506-01A-11D-2393-08 LUAD      0.297  1720    20   161
+ TCGA-05-4382-01A-01D-1931-08 LUAD      0.464  1707    42    31
+ TCGA-L9-A7SV-01A-11D-A397-08 LUAD      0.490  1673    32    28
+ TCGA-55-7994-01A-11D-2184-08 LUAD      0.365  1576    30    65
+ TCGA-78-7155-01A-11D-2036-08 LUAD      0.433  1534    23    64
+ TCGA-69-7979-01A-11D-2184-08 LUAD      0.424  1490    32    37
+ TCGA-MN-A4N4-01A-12D-A24P-08 LUAD      0.353  1490    19    41
+ TCGA-86-8073-01A-11D-2238-08 LUAD      0.410  1473    40    33
+ TCGA-33-4566-01A-01D-1441-08 LUSC      0.456  1384    24    43
+ TCGA-55-A490-01A-11D-A24D-08 LUAD      0.405  1329    21    41
+ TCGA-17-Z022-01A-01W-0746-08 LUAD      0.344  1278    15    32
+ TCGA-55-8089-01A-11D-2238-08 LUAD      0.323  1275    15    17
+ TCGA-95-7039-01A-11D-1945-08 LUAD      0.410  1258    17    58
+ TCGA-49-AARE-01A-11D-A410-08 LUAD      0.387  1238    21    49
+ TCGA-55-7907-01A-11D-2167-08 LUAD      0.381  1187    22    32
+ TCGA-78-8662-01A-11D-2393-08 LUAD      0.408  1178    24    24
+ TCGA-50-5930-01A-11D-1753-08 LUAD      0.494  1147    10    26
+ TCGA-64-5781-01A-01D-1625-08 LUAD      0.377  1128    12    42
+ TCGA-95-7043-01A-11D-1945-08 LUAD      0.409  1113    12    55
+... and 72 more
+
+Total selected: 100 
+
+Wrote 100 barcodes to inst/extdata/motive_tcga_lung_samples.txt 
+
+Fitting MOTIVE with K = SBS96 6, DBS78 3, IND83 4 on 100 samples
+Removing 3 compound insertions
+Removing 22 compound deletions
+Removing 60 complex variants whose first base differs between the reference and alternate alleles
+1823 pairs of adjacent SBS converted to DBS
+10 runs of three or more adjacent SBS converted to MNV
+Building count table 'SBS96' from SBS with the SBS96 schema
+Building count table 'DBS78' from DBS with the DBS78 schema
+Building count table 'IND83' from INDELs with the IND83 schema
+
+SAMPLING FOR MODEL 'motive' NOW (CHAIN 1).
+Chain 1: 
+Chain 1: Gradient evaluation took 0.001162 seconds
+Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 11.62 seconds.
+Chain 1: Adjust your expectations accordingly!
+Chain 1: 
+Chain 1: 
+
+SAMPLING FOR MODEL 'motive' NOW (CHAIN 2).
+Chain 1: Iteration:    1 / 2000 [  0%]  (Warmup)
+Chain 2: 
+Chain 2: Gradient evaluation took 0.001206 seconds
+Chain 2: 1000 transitions using 10 leapfrog steps per transition would take 12.06 seconds.
+Chain 2: Adjust your expectations accordingly!
+Chain 2: 
+Chain 2: 
+
+SAMPLING FOR MODEL 'motive' NOW (CHAIN 3).
+Chain 2: Iteration:    1 / 2000 [  0%]  (Warmup)
+Chain 3: 
+Chain 3: Gradient evaluation took 0.001477 seconds
+Chain 3: 1000 transitions using 10 leapfrog steps per transition would take 14.77 seconds.
+Chain 3: Adjust your expectations accordingly!
+Chain 3: 
+Chain 3: 
+
+SAMPLING FOR MODEL 'motive' NOW (CHAIN 4).
+Chain 4: 
+Chain 4: Gradient evaluation took 0.001227 seconds
+Chain 4: 1000 transitions using 10 leapfrog steps per transition would take 12.27 seconds.
+Chain 4: Adjust your expectations accordingly!
+Chain 4: 
+Chain 4: 
+Chain 3: Iteration:    1 / 2000 [  0%]  (Warmup)
+Chain 4: Iteration:    1 / 2000 [  0%]  (Warmup)
+Chain 1: Iteration:  200 / 2000 [ 10%]  (Warmup)
+Chain 3: Iteration:  200 / 2000 [ 10%]  (Warmup)
+Chain 4: Iteration:  200 / 2000 [ 10%]  (Warmup)
+Chain 2: Iteration:  200 / 2000 [ 10%]  (Warmup)
+Chain 1: Iteration:  400 / 2000 [ 20%]  (Warmup)
+Chain 1: Iteration:  600 / 2000 [ 30%]  (Warmup)
+Chain 4: Iteration:  400 / 2000 [ 20%]  (Warmup)
+Chain 2: Iteration:  400 / 2000 [ 20%]  (Warmup)
+Chain 3: Iteration:  400 / 2000 [ 20%]  (Warmup)
+Chain 1: Iteration:  800 / 2000 [ 40%]  (Warmup)
+Chain 1: Iteration: 1000 / 2000 [ 50%]  (Warmup)
+Chain 1: Iteration: 1001 / 2000 [ 50%]  (Sampling)
+Chain 4: Iteration:  600 / 2000 [ 30%]  (Warmup)
+Chain 2: Iteration:  600 / 2000 [ 30%]  (Warmup)
+Chain 3: Iteration:  600 / 2000 [ 30%]  (Warmup)
+Chain 1: Iteration: 1200 / 2000 [ 60%]  (Sampling)
+Chain 2: Iteration:  800 / 2000 [ 40%]  (Warmup)
+Chain 1: Iteration: 1400 / 2000 [ 70%]  (Sampling)
+Chain 4: Iteration:  800 / 2000 [ 40%]  (Warmup)
+Chain 3: Iteration:  800 / 2000 [ 40%]  (Warmup)
+Chain 1: Iteration: 1600 / 2000 [ 80%]  (Sampling)
+Chain 2: Iteration: 1000 / 2000 [ 50%]  (Warmup)
+Chain 2: Iteration: 1001 / 2000 [ 50%]  (Sampling)
+Chain 3: Iteration: 1000 / 2000 [ 50%]  (Warmup)
+Chain 3: Iteration: 1001 / 2000 [ 50%]  (Sampling)
+Chain 1: Iteration: 1800 / 2000 [ 90%]  (Sampling)
+Chain 4: Iteration: 1000 / 2000 [ 50%]  (Warmup)
+Chain 4: Iteration: 1001 / 2000 [ 50%]  (Sampling)
+Chain 1: Iteration: 2000 / 2000 [100%]  (Sampling)
+Chain 1: 
+Chain 1:  Elapsed Time: 199.538 seconds (Warm-up)
+Chain 1:                164.775 seconds (Sampling)
+Chain 1:                364.313 seconds (Total)
+Chain 1: 
+Chain 2: Iteration: 1200 / 2000 [ 60%]  (Sampling)
+Chain 3: Iteration: 1200 / 2000 [ 60%]  (Sampling)
+Chain 4: Iteration: 1200 / 2000 [ 60%]  (Sampling)
+Chain 2: Iteration: 1400 / 2000 [ 70%]  (Sampling)
+Chain 3: Iteration: 1400 / 2000 [ 70%]  (Sampling)
+Chain 4: Iteration: 1400 / 2000 [ 70%]  (Sampling)
+Chain 2: Iteration: 1600 / 2000 [ 80%]  (Sampling)
+Chain 3: Iteration: 1600 / 2000 [ 80%]  (Sampling)
+Chain 4: Iteration: 1600 / 2000 [ 80%]  (Sampling)
+Chain 2: Iteration: 1800 / 2000 [ 90%]  (Sampling)
+Chain 3: Iteration: 1800 / 2000 [ 90%]  (Sampling)
+Chain 4: Iteration: 1800 / 2000 [ 90%]  (Sampling)
+Chain 2: Iteration: 2000 / 2000 [100%]  (Sampling)
+Chain 2: 
+Chain 2:  Elapsed Time: 312.572 seconds (Warm-up)
+Chain 2:                323.462 seconds (Sampling)
+Chain 2:                636.034 seconds (Total)
+Chain 2: 
+Chain 3: Iteration: 2000 / 2000 [100%]  (Sampling)
+Chain 3: 
+Chain 3:  Elapsed Time: 327.812 seconds (Warm-up)
+Chain 3:                321.957 seconds (Sampling)
+Chain 3:                649.769 seconds (Total)
+Chain 3: 
+Chain 4: Iteration: 2000 / 2000 [100%]  (Sampling)
+Chain 4: 
+Chain 4:  Elapsed Time: 336.312 seconds (Warm-up)
+Chain 4:                320.986 seconds (Sampling)
+Chain 4:                657.298 seconds (Total)
+Chain 4: 
+
+Fit time (seconds): 676 
+
+Per-chain diagnostics
+ chain status seconds   mean_lp      amlp max_rhat n_divergent n_max_treedepth
+     1     ok 364.313 -32044.44 -27669.48 1.035770           0               0
+     2     ok 636.034 -32042.10 -27739.09 1.047151           0               0
+     3     ok 649.769 -32039.65 -27684.49 1.055698           0               0
+     4     ok 657.298 -32031.94 -27641.98 1.056456           1               0
+ borda agrees  kept reference
+     1     NA FALSE     FALSE
+     1   TRUE  TRUE      TRUE
+    NA     NA FALSE     FALSE
+    NA     NA FALSE     FALSE
+
+Worst R-hat: 1.047 | smallest bulk ESS: 24 
+
+Mean exposure of each signature
+            label    mu lower upper
+ SBS96:Signature1 100.8  73.6 130.4
+ SBS96:Signature2  61.3  42.6  86.8
+ SBS96:Signature3 497.4 433.0 572.5
+ SBS96:Signature4  51.6  38.9  69.1
+ SBS96:Signature5  59.4  40.6  84.5
+ SBS96:Signature6 116.9  89.4 149.6
+ DBS78:Signature1   2.1   1.4   3.2
+ DBS78:Signature2  11.1   9.4  13.0
+ DBS78:Signature3   2.0   1.3   3.0
+ IND83:Signature1  18.6  15.9  21.4
+ IND83:Signature2   4.1   2.7   6.1
+ IND83:Signature3   4.0   2.6   5.9
+ IND83:Signature4   3.6   2.4   5.3
+
+Closest COSMIC v3.6 match of each signature
+
+SBS96
+  signature  best cosine second cosine2
+ Signature1  SBS3  0.828 SBS40c   0.773
+ Signature2 SBS26  0.820  SBS12   0.728
+ Signature3  SBS4  0.973 SBS100   0.913
+ Signature4 SBS15  0.957   SBS6   0.872
+ Signature5 SBS7b  0.954  SBS7a   0.877
+ Signature6  SBS2  0.726  SBS13   0.668
+
+DBS78
+  signature  best cosine second cosine2
+ Signature1  DBS1  0.999  DBS11   0.910
+ Signature2  DBS2  0.993  DBS16   0.216
+ Signature3 DBS13  0.702  DBS22   0.653
+
+IND83
+  signature best cosine second cosine2
+ Signature1  ID3  0.985   ID15   0.679
+ Signature2  ID2  0.747    ID7   0.589
+ Signature3 ID23  0.699    ID8   0.593
+ Signature4  ID1  0.780   ID25   0.645
+
+Session information
+R version 4.6.1 (2026-06-24)
+Platform: aarch64-apple-darwin23
+Running under: macOS Sequoia 15.6
+
+Matrix products: default
+BLAS:   /Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRblas.0.dylib 
+LAPACK: /Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
+
+locale:
+[1] en_US.UTF-8/en_US.UTF-8/en_US.UTF-8/C/en_US.UTF-8/en_US.UTF-8
+
+time zone: America/Indiana/Indianapolis
+tzcode source: internal
+
+attached base packages:
+[1] stats     graphics  grDevices utils     datasets  methods   base     
+
+other attached packages:
+ [1] TCGAbiolinks_2.40.0 musicatk_2.7.41     testthat_3.3.2     
+ [4] NMF_0.28            cluster_2.1.8.2     rngtools_1.5.2     
+ [7] registry_0.5-1      Biobase_2.72.0      BiocGenerics_0.58.1
+[10] generics_0.1.4     
+
+loaded via a namespace (and not attached):
+  [1] splines_4.6.1                           
+  [2] later_1.4.8                             
+  [3] BSgenome.Mmusculus.UCSC.mm9_1.4.0       
+  [4] BiocIO_1.22.0                           
+  [5] filelock_1.0.3                          
+  [6] bitops_1.1-0                            
+  [7] matrixTests_0.2.3.1                     
+  [8] tibble_3.3.1                            
+  [9] cellranger_1.1.0                        
+ [10] XML_3.99-0.24                           
+ [11] httr2_1.3.0                             
+ [12] factoextra_2.2.0                        
+ [13] lifecycle_1.0.5                         
+ [14] rstatix_1.1.0                           
+ [15] StanHeaders_2.39.1                      
+ [16] doParallel_1.0.17                       
+ [17] rprojroot_2.1.1                         
+ [18] processx_3.9.0                          
+ [19] NLP_0.3-3                               
+ [20] lattice_0.22-9                          
+ [21] MASS_7.3-65                             
+ [22] decompTumor2Sig_2.28.1                  
+ [23] backports_1.5.1                         
+ [24] magrittr_2.0.5                          
+ [25] plotly_4.12.1                           
+ [26] yaml_2.3.12                             
+ [27] BSgenome.Hsapiens.UCSC.hg38_1.4.5       
+ [28] httpuv_1.6.17                           
+ [29] otel_0.2.0                              
+ [30] pkgbuild_1.4.8                          
+ [31] topicmodels_0.2-17                      
+ [32] chromote_0.5.1                          
+ [33] DBI_1.3.0                               
+ [34] RColorBrewer_1.1-3                      
+ [35] abind_1.4-8                             
+ [36] pkgload_1.5.3                           
+ [37] rvest_1.0.5                             
+ [38] GenomicRanges_1.64.0                    
+ [39] purrr_1.2.2                             
+ [40] RCurl_1.98-1.20                         
+ [41] tensorA_0.36.2.1                        
+ [42] lsei_1.3-1                              
+ [43] VariantAnnotation_1.58.0                
+ [44] circlize_0.4.18                         
+ [45] IRanges_2.46.0                          
+ [46] S4Vectors_0.50.3                        
+ [47] inline_0.3.21                           
+ [48] tm_0.7-19                               
+ [49] ggrepel_0.9.8                           
+ [50] codetools_0.2-20                        
+ [51] DelayedArray_0.38.2                     
+ [52] xml2_1.6.0                              
+ [53] DNAcopy_1.86.0                          
+ [54] tidyselect_1.2.1                        
+ [55] shape_1.4.6.1                           
+ [56] ggseqlogo_0.2.2                         
+ [57] UCSC.utils_1.8.0                        
+ [58] farver_2.1.2                            
+ [59] TCGAbiolinksGUI.data_1.32.0             
+ [60] BiocFileCache_3.2.0                     
+ [61] matrixStats_1.5.0                       
+ [62] stats4_4.6.1                            
+ [63] Seqinfo_1.2.0                           
+ [64] GenomicAlignments_1.48.0                
+ [65] jsonlite_2.0.0                          
+ [66] GetoptLong_1.1.1                        
+ [67] Formula_1.2-6                           
+ [68] survival_3.8-6                          
+ [69] iterators_1.0.14                        
+ [70] foreach_1.5.2                           
+ [71] progress_1.2.3                          
+ [72] tools_4.6.1                             
+ [73] TxDb.Hsapiens.UCSC.hg19.knownGene_3.22.1
+ [74] Rcpp_1.1.2                              
+ [75] glue_1.8.1                              
+ [76] gridExtra_2.3.1                         
+ [77] SparseArray_1.12.3                      
+ [78] xfun_0.61                               
+ [79] distributional_0.9.0                    
+ [80] MatrixGenerics_1.24.0                   
+ [81] websocket_1.4.4                         
+ [82] GenomeInfoDb_1.48.0                     
+ [83] dplyr_1.2.1                             
+ [84] loo_2.10.1                              
+ [85] withr_3.0.3                             
+ [86] combinat_0.0-9                          
+ [87] BiocManager_1.30.27                     
+ [88] fastmap_1.2.0                           
+ [89] MCMCprecision_0.4.2                     
+ [90] digest_0.6.39                           
+ [91] R6_2.6.1                                
+ [92] mime_0.13                               
+ [93] colorspace_2.1-3                        
+ [94] gtools_3.9.5                            
+ [95] biomaRt_2.68.0                          
+ [96] RSQLite_3.53.3                          
+ [97] cigarillo_1.2.1                         
+ [98] tidyr_1.3.2                             
+ [99] data.table_1.18.6.1                     
+[100] rtracklayer_1.72.0                      
+[101] prettyunits_1.2.0                       
+[102] httr_1.4.9                              
+[103] htmlwidgets_1.6.4                       
+[104] S4Arrays_1.12.1                         
+[105] uwot_0.2.5                              
+[106] pkgconfig_2.0.3                         
+[107] gtable_0.3.6                            
+[108] modeltools_0.2-24                       
+[109] blob_1.3.0                              
+[110] ComplexHeatmap_2.28.0                   
+[111] S7_0.2.2                                
+[112] XVector_0.52.0                          
+[113] brio_1.1.5                              
+[114] htmltools_0.5.9                         
+[115] carData_3.0-6                           
+[116] clue_0.3-68                             
+[117] scales_1.4.0                            
+[118] tidyverse_2.0.0                         
+[119] TxDb.Hsapiens.UCSC.hg38.knownGene_3.22.0
+[120] posterior_1.7.0                         
+[121] png_0.1-9                               
+[122] knitr_1.52                              
+[123] tzdb_0.5.0                              
+[124] reshape2_1.4.5                          
+[125] rjson_0.2.23                            
+[126] checkmate_2.3.4                         
+[127] curl_8.0.0                              
+[128] cachem_1.1.0                            
+[129] GlobalOptions_0.1.4                     
+[130] stringr_1.6.0                           
+[131] parallel_4.6.1                          
+[132] AnnotationDbi_1.74.0                    
+[133] restfulr_0.0.17                         
+[134] desc_1.4.3                              
+[135] pillar_1.11.1                           
+[136] grid_4.6.1                              
+[137] vctrs_0.7.3                             
+[138] slam_0.1-56                             
+[139] promises_1.5.0                          
+[140] ggpubr_1.0.0                            
+[141] car_3.1-5                               
+[142] dbplyr_2.6.0                            
+[143] xtable_1.8-8                            
+[144] evaluate_1.0.5                          
+[145] readr_2.2.0                             
+[146] GenomicFeatures_1.64.0                  
+[147] cli_3.6.6                               
+[148] compiler_4.6.1                          
+[149] Rsamtools_2.28.0                        
+[150] rlang_1.3.0                             
+[151] crayon_1.5.3                            
+[152] rstantools_2.7.1                        
+[153] ggsignif_0.6.4                          
+[154] maftools_2.28.0                         
+[155] plyr_1.8.9                              
+[156] rstan_2.32.7                            
+[157] stringi_1.8.9                           
+[158] QuickJSR_1.11.0                         
+[159] viridisLite_0.4.3                       
+[160] gridBase_0.4-7                          
+[161] BiocParallel_1.46.0                     
+[162] philentropy_0.10.0                      
+[163] Biostrings_2.80.2                       
+[164] V8_8.2.0                                
+[165] Matrix_1.7-5                            
+[166] BSgenome_1.80.0                         
+[167] BSgenome.Hsapiens.UCSC.hg19_1.4.3       
+[168] hms_1.1.4                               
+[169] bit64_4.8.6                             
+[170] ggplot2_4.0.3                           
+[171] KEGGREST_1.52.2                         
+[172] shiny_1.14.0                            
+[173] SummarizedExperiment_1.42.0             
+[174] broom_1.0.13                            
+[175] memoise_2.0.1                           
+[176] RcppParallel_6.2.1                      
+[177] bit_4.6.0                               
+[178] downloader_0.4.1                        
+[179] readxl_1.5.0.1                          
+[180] BSgenome.Mmusculus.UCSC.mm10_1.4.3      
