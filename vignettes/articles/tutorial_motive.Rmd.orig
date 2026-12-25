@@ -1,0 +1,327 @@
+---
+title: "Multimodal signatures with MOTIVE"
+---
+
+<!-- This is the source of tutorial_motive.Rmd. Edit this file, not the
+.Rmd, then knit it in R from vignettes/articles/, so the figures land
+next to the .Rmd:
+knitr::knit("tutorial_motive.Rmd.orig", "tutorial_motive.Rmd")
+The samples it uses come from dev/motive-article/select-samples.R. -->
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.path = "tutorial_motive-figures/",
+  dev = "png",
+  dpi = 96,
+  fig.align = "center",
+  # No captions: each figure has alt text (fig.alt) instead, and without
+  # an empty caption knitr writes "plot of chunk <label>" under it
+  fig.cap = "",
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+*Computed with musicatk `r packageVersion("musicatk")` on `r Sys.Date()`.
+The code below downloads about 100 MB from the Genomic Data Commons and
+fits a Bayesian model, which takes a while.*
+
+# Why fit several mutation types together
+
+A mutational process rarely leaves marks of only one kind. Tobacco smoke,
+for example, leaves a well known pattern of single base substitutions
+(SBS4), but it also leaves a pattern of double base substitutions (DBS2)
+and one of small insertions and deletions (ID3). A sample with a lot of
+one of them usually has a lot of the others.
+
+The usual workflow analyzes each mutation type on its own: one set of
+signatures for the SBS counts, another for the DBS counts, another for
+the indels. Nothing then connects the three, and it is left to the reader
+to notice that a sample high in SBS4 is also high in DBS2.
+
+MOTIVE fits them at the same time. Every modality gets its own
+signatures, as before, but each sample has one set of exposures covering
+all signatures of all modalities, and the model estimates how those
+exposures vary together. The result says which signatures of different
+modalities rise and fall in the same samples, which is evidence that they
+come from one process.
+
+This article fits MOTIVE to single base substitutions, double base
+substitutions and indels from lung tumors. For the basics of musicatk,
+read the [console tutorial](tutorial_tcga_cnsl.html) first.
+
+```{r library}
+library(musicatk)
+```
+
+# The samples
+
+The data are masked somatic mutations from the lung adenocarcinoma
+(TCGA-LUAD) and lung squamous cell carcinoma (TCGA-LUSC) projects of
+TCGA, downloaded from the Genomic Data Commons with the
+`r BiocStyle::Biocpkg("TCGAbiolinks")` package.
+
+```{r download, results = "hide"}
+library(TCGAbiolinks)
+
+# Find the masked somatic mutation files of both lung projects
+query <- GDCquery(
+  project = c("TCGA-LUAD", "TCGA-LUSC"),
+  data.category = "Simple Nucleotide Variation",
+  data.type = "Masked Somatic Mutation",
+  workflow.type = "Aliquot Ensemble Somatic Variant Merging and Masking",
+  experimental.strategy = "WXS",
+  data.format = "maf"
+)
+
+# Download them and read them into one table
+GDCdownload(query)
+maf <- GDCprepare(query)
+
+# Pull the variants out of the table
+variants <- extract_variants_from_matrix(maf)
+```
+
+Rather than every lung tumor, this article uses about a hundred of them,
+chosen so that several processes are clearly present and each one marks
+more than one modality: tumors whose mismatch repair has failed, a few
+with ultraviolet light damage, and tobacco smoking tumors with many
+mutations. The list of samples ships with musicatk, and the script that
+built it is `dev/motive-article/select-samples.R` in the
+[musicatk repository](https://github.com/campbio/musicatk).
+
+```{r select_samples}
+# Read the list of samples that ships with musicatk
+sample_file <- system.file("extdata", "motive_tcga_lung_samples.txt",
+  package = "musicatk"
+)
+selected <- read.table(sample_file, header = TRUE)$sample
+
+# Keep the variants of those samples
+variants <- variants[variants$sample %in% selected, ]
+```
+
+These tumors were called against the hg38 genome build, so that is the
+build musicatk needs to read the sequence around each mutation.
+
+```{r create_musica}
+# The genome the variants were called against
+g <- select_genome("hg38")
+
+# Create the musica object that holds the variants
+lung <- create_musica_from_variants(variants, g)
+```
+
+# Counting the mutations
+
+Each modality needs its own count table. `build_standard_table()` builds
+one table at a time and adds it to the object.
+
+```{r build_tables}
+# Single base substitutions in their trinucleotide context
+build_standard_table(lung, g, "SBS96")
+
+# Double base substitutions
+build_standard_table(lung, g, "DBS78")
+
+# Small insertions and deletions
+build_standard_table(lung, g, "IND83")
+```
+
+# Fitting the model
+
+`motive()` fits all three tables at once. It needs the names of the
+tables and the number of signatures to find in each. Fitting is the slow
+step, so `cores` lets the chains run in parallel.
+
+```{r fit}
+# Fit the three modalities jointly
+lung <- motive(lung,
+  modality = c("SBS96", "DBS78", "IND83"),
+  num_signatures = 7,
+  cores = 4
+)
+```
+
+The model is stored under a name built from the numbers of signatures.
+
+```{r model_id}
+model <- "motive_7_7_7"
+```
+
+# Checking that the model converged
+
+MOTIVE estimates its parameters by sampling, running several independent
+chains. Before reading any result, check that the chains agreed with each
+other. `plot_diagnostics()` shows this in three ways.
+
+The first compares the chains.
+
+```{r diagnostics_chains, fig.alt = "Summary of each MOTIVE chain"}
+plot_diagnostics(lung, model, type = "chains")
+```
+
+The second shows how the log posterior density moved during the run. A
+chain that has settled wanders around one level instead of drifting.
+
+```{r diagnostics_trace, fig.alt = "Log posterior trace of each chain"}
+plot_diagnostics(lung, model, type = "trace")
+```
+
+The third summarizes the parameters themselves. R-hat compares the chains
+that were kept; values near 1 mean they agree. The effective sample size
+says how many independent draws the run is worth.
+
+```{r diagnostics_parameters, fig.alt = "R-hat and effective sample size by parameter group"}
+plot_diagnostics(lung, model, type = "parameters")
+```
+
+# The signatures
+
+Each modality's signatures are an ordinary musicatk result, so the usual
+functions work on them.
+
+```{r signatures_sbs, fig.alt = "The fitted SBS96 signatures"}
+plot_signatures(lung, model, modality = "SBS96")
+```
+
+```{r signatures_dbs, fig.alt = "The fitted DBS78 signatures"}
+plot_signatures(lung, model, modality = "DBS78")
+```
+
+```{r signatures_ind, fig.alt = "The fitted IND83 signatures"}
+plot_signatures(lung, model, modality = "IND83")
+```
+
+To find out which known processes these are, compare them to the COSMIC
+catalogue. `compare_cosmic_v3()` plots each fitted signature beside the
+COSMIC signatures it resembles and returns the similarities.
+
+```{r cosmic_sbs, fig.alt = "The fitted SBS96 signatures beside their COSMIC matches"}
+sbs_matches <- compare_cosmic_v3(lung, model, "genome",
+  modality = "SBS96", threshold = 0.8
+)
+```
+
+```{r cosmic_dbs, fig.alt = "The fitted DBS78 signatures beside their COSMIC matches"}
+dbs_matches <- compare_cosmic_v3(lung, model, "genome",
+  modality = "DBS78", threshold = 0.8
+)
+```
+
+```{r cosmic_ind, fig.alt = "The fitted IND83 signatures beside their COSMIC matches"}
+ind_matches <- compare_cosmic_v3(lung, model, "genome",
+  modality = "IND83", threshold = 0.8
+)
+```
+
+Later plots are easier to read when the signatures carry the name of the
+process rather than a number, so name each one after the COSMIC signature
+it matches best. Signatures that match nothing in the catalogue keep
+their number.
+
+```{r cosmic_names, echo = FALSE}
+# Plumbing: the best COSMIC match of each fitted signature. The matches
+# are sorted by similarity, so the first row for a signature is its best
+# match, and signatures with no match above the threshold keep their name.
+best_names <- function(matches, signature_names) {
+  best <- matches[!duplicated(matches$x_sig_name), ]
+  names <- signature_names
+  found <- match(signature_names, best$x_sig_name)
+  names[!is.na(found)] <- best$y_sig_name[found[!is.na(found)]]
+  make.unique(names, sep = "_")
+}
+sbs_names <- best_names(sbs_matches, colnames(signatures(
+  get_model(lung, "result", "SBS96", model)
+)))
+dbs_names <- best_names(dbs_matches, colnames(signatures(
+  get_model(lung, "result", "DBS78", model)
+)))
+ind_names <- best_names(ind_matches, colnames(signatures(
+  get_model(lung, "result", "IND83", model)
+)))
+```
+
+```{r name_signatures}
+# The names each modality's signatures will carry from here on
+sbs_names
+dbs_names
+ind_names
+
+# Rename them in the model
+name_signatures(lung, model, sbs_names, modality = "SBS96")
+name_signatures(lung, model, dbs_names, modality = "DBS78")
+name_signatures(lung, model, ind_names, modality = "IND83")
+```
+
+# The exposures
+
+Exposures are the number of mutations each signature contributes to each
+sample.
+
+```{r exposures_sbs, fig.alt = "SBS96 exposures of each sample"}
+plot_exposures(lung, model, modality = "SBS96")
+```
+
+```{r exposures_dbs, fig.alt = "DBS78 exposures of each sample"}
+plot_exposures(lung, model, modality = "DBS78")
+```
+
+```{r exposures_ind, fig.alt = "IND83 exposures of each sample"}
+plot_exposures(lung, model, modality = "IND83")
+```
+
+The joint part of the model holds parameters that span the modalities.
+`get_multimodal()` returns it. Its `mu` is the average exposure of each
+signature across the samples, on the natural scale of mutation counts,
+and `credible_intervals()` gives the range the model considers plausible.
+
+```{r mu}
+# The joint part of the model
+joint <- get_multimodal(lung, "result", model)
+
+# Average exposure of every signature, with its credible interval
+mu <- other_parameters(joint)$mu
+mu_interval <- credible_intervals(joint)$mu
+data.frame(
+  signature = names(mu),
+  average = round(mu, 1),
+  lower = round(mu_interval$lower, 1),
+  upper = round(mu_interval$upper, 1)
+)
+```
+
+# How the modalities move together
+
+This is what the joint fit adds. The model estimates the correlation
+between the exposures of every pair of signatures, including pairs from
+different modalities. `plot_correlation()` draws them, one block per pair
+of modalities.
+
+```{r correlation, fig.alt = "Correlation between the exposures of every pair of signatures"}
+plot_correlation(lung, model)
+```
+
+Red means that samples with more of one signature tend to have more of
+the other, blue the opposite. A dot marks the pairs whose credible
+interval excludes zero, so those are the correlations the data actually
+support.
+
+The blocks away from the diagonal are the cross-modality ones, and they
+are the point of the model: they say which SBS signature belongs with
+which DBS and indel signature.
+
+To see only the correlations the model is confident about, grey out the
+rest.
+
+```{r correlation_credible, fig.alt = "Only the correlations whose credible interval excludes zero"}
+plot_correlation(lung, model, credible_only = TRUE)
+```
+
+# Session information
+
+```{r session_info}
+sessionInfo()
+```

@@ -22,3 +22,6 @@ src/*.dll
 
 # git worktrees for isolated feature work
 .worktrees/
+
+# TCGA data downloaded by the articles when they are knitted
+vignettes/articles/GDCdata/

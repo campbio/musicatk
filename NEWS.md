@@ -1,3 +1,6 @@
+# musicatk 2.7.41 (2026-12-25)
+* New article "Multimodal signatures with MOTIVE" on the package website shows a full `motive()` workflow on about 100 curated TCGA lung samples: building the SBS96, DBS78 and IND83 tables, fitting the three modalities jointly, checking convergence with `plot_diagnostics()`, matching the signatures to COSMIC, and reading the correlations between modalities with `plot_correlation()`. The samples it uses are listed in `extdata/motive_tcga_lung_samples.txt`. No code changes, so no existing results change.
+
 # musicatk 2.7.40 (2026-12-24)
 * New functions `plot_correlation()` and `plot_diagnostics()` plot a multimodal model, such as one from `motive()`. `plot_correlation()` draws the correlation between signatures, one block for each pair of modalities, and marks those whose credible interval excludes 0 (or, with `credible_only = TRUE`, greys out the rest); `cluster = TRUE` orders the signatures of each modality by clustering. `plot_diagnostics()` plots a summary of each chain, the log posterior trace of each chain, or R-hat and effective sample size by parameter group.
   * `motive()` NUTS fits now also store each chain's log posterior trace, warmup included, as `diagnostics()$lp_trace`, which `plot_diagnostics(type = "trace")` uses. No existing results change.

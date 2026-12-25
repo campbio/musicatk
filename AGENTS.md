@@ -46,7 +46,12 @@ visualization. A Shiny GUI in `inst/shiny` exposes the same workflow.
   tab. In scope for agents, under the standards' no-logic-in-the-app rule.
 - `inst/extdata/`: example VCF/MAF/count-table fixtures
 - `vignettes/musicatk.Rmd`: the package vignette
-- `vignettes/articles/`: pkgdown-only articles (not built by R CMD check)
+- `vignettes/articles/`: pkgdown-only articles (not built by R CMD check).
+  An article whose code is slow is **precomputed**: `<name>.Rmd.orig` is
+  the source, knitted locally into a committed `<name>.Rmd` that already
+  holds the results, with its figures in `<name>-figures/`. Edit the
+  `.Rmd.orig`, never the `.Rmd`; each source's header gives the knit
+  command. `tutorial_motive` is one of these.
 - `dev/agent-log.md`: findings awaiting triage into GitHub issues
 - `dev/motive-validation/`: scripts (and their recorded output) checking
   `motive.stan` against the research model; not run by `make test`

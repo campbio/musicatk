@@ -20,6 +20,8 @@ navbar:
         href: articles/tutorial_tcga_cnsl.html
       - text: "Analysis with the user interface"
         href: articles/tutorial_tcga_ui.html
+      - text: "Multimodal signatures with MOTIVE"
+        href: articles/tutorial_motive.html
     - text: "Reference"
       href: reference/index.html
     - text: "News"
