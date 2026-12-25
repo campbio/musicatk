@@ -120,10 +120,13 @@ Returns a ggplot. Exported.
   errors for an unknown result or model.
 - No `correlation` in `other_parameters(joint)`:
   `The multimodal model '<id>' has no 'correlation' parameter.`
+- A correlation without row names, or with column names that differ
+  from them (added at code review):
+  `The 'correlation' of model '<id>' must have the signature labels of its signature map as row and column names.`
 - A label of the correlation that has no row in `signature_map(joint)`,
   or rows in more than one modality (a MOTET-style process with
   components in several modalities):
-  `plot_correlation() needs each signature of the correlation to belong to one modality; model '<id>' has signatures in several: <labels>.`
+  `plot_correlation() needs each signature of the correlation to belong to one modality; model '<id>' has signatures in no modality or in several: <labels>.`
   (Added at spec review: MOTET's fitter doesn't exist yet; its spec can
   extend the plot, for example to one block of processes.)
 - `modality`: `NULL` (all of `modality(joint)`) or a character vector of
@@ -145,7 +148,10 @@ Returns a ggplot. Exported.
   `column` (the **labels**, as factors in the plotting order; `row`'s
   levels reversed), `row_modality`, `column_modality` (factors in the
   order of `modality`), `row_signature`, `column_signature` (the current
-  signature names), `value` (the correlation), `credible` (logical:
+  signature names), `value` (the correlation, clamped to [−1, 1] by
+  `.clamp_correlation()`, since `L Lᵀ` can exceed 1 by rounding and
+  values outside the fill limits would be drawn grey; added at code
+  review), `credible` (logical:
   off-diagonal and `lower > 0 | upper < 0`; `FALSE` on the diagonal and
   when there are no intervals).
 - The axes are built on labels, not names, because signature names repeat
@@ -210,7 +216,8 @@ default because it works for every algorithm.
 ### Chain status (shared by `"chains"` and `"trace"`)
 
 `.chain_status(per_chain)`: a factor with levels `kept`, `not kept`,
-`failed`: `failed` when `status` exists and isn't `"ok"`; else `kept`
+`failed`: `failed` when `status` exists and isn't `"ok"` (including
+`NA`); else `kept`
 when `kept` is `TRUE`; else `not kept`. A `per_chain` without a `kept`
 column counts every successful chain as `kept`.
 
@@ -254,7 +261,9 @@ column counts every successful chain as `kept`.
   `mu[SBS96:Signature1]` → `mu`), as a factor in the order signatures,
   exposures, mu, sigma, correlation, then any others alphabetically.
 - Long data: metrics `rhat` ("Split R-hat"), `ess_bulk` ("Bulk ESS"),
-  `ess_tail` ("Tail ESS"), dropping `NA` values.
+  `ess_tail` ("Tail ESS"), dropping `NA` values. If nothing is left,
+  stop: `Model '<id>' has no per-parameter values to plot.` (added at
+  code review).
 - `ggplot(aes(x = group, y = value)) + geom_boxplot(outlier.size = 0.8) +
   facet_wrap(~ metric, scales = "free_y")`; the R-hat threshold line in
   the R-hat panel only. x labels rotated 45°, no axis titles.

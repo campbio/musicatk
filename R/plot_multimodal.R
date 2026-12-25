@@ -41,19 +41,31 @@ NULL
 
 # Correlation --------------------------------------------------------------
 
-# Stop unless each label of the correlation has exactly one row in the
-# signature map, so it belongs to one modality
+# Stop unless the correlation is named by labels and each label has exactly
+# one row in the signature map, so it belongs to one modality
 .check_correlation_map <- function(correlation, map, model_id) {
   labels <- rownames(correlation)
-  rows <- vapply(labels, function(label) sum(map$label == label), integer(1))
+  if (is.null(labels) || !identical(labels, colnames(correlation))) {
+    stop(
+      "The 'correlation' of model '", model_id, "' must have the signature ",
+      "labels of its signature map as row and column names."
+    )
+  }
+  rows <- table(factor(map$label, levels = labels))
   bad <- labels[rows != 1]
   if (length(bad) > 0) {
     stop(
       "plot_correlation() needs each signature of the correlation to ",
       "belong to one modality; model '", model_id, "' has signatures in ",
-      "several: ", paste(bad, collapse = ", "), "."
+      "no modality or in several: ", paste(bad, collapse = ", "), "."
     )
   }
+}
+
+# Correlations computed as L L^T can leave [-1, 1] by rounding; outside the
+# fill limits they would be drawn grey, like missing values
+.clamp_correlation <- function(x) {
+  pmin(pmax(x, -1), 1)
 }
 
 # The labels of the correlation in each modality, in map order, named by
@@ -108,7 +120,7 @@ NULL
                              levels = names(labels)),
     row_signature = unname(signature_of[pairs$row]),
     column_signature = unname(signature_of[pairs$column]),
-    value = correlation[index],
+    value = .clamp_correlation(correlation[index]),
     credible = credible,
     stringsAsFactors = FALSE
   )
@@ -202,11 +214,7 @@ plot_correlation <- function(musica, model_id, result_name = "result",
     data$value[data$row != data$column & !data$credible] <- NA
     caption <- paste0("Grey: ", level, "% credible interval includes 0")
   }
-  signature_of <- stats::setNames(
-    c(data$row_signature, data$column_signature),
-    c(as.character(data$row), as.character(data$column))
-  )
-  signature_name <- function(x) unname(signature_of[x])
+  signature_name <- function(x) map$signature[match(x, map$label)]
 
   p <- ggplot2::ggplot(data, ggplot2::aes(
     x = .data$column, y = .data$row, fill = .data$value
@@ -236,14 +244,15 @@ plot_correlation <- function(musica, model_id, result_name = "result",
 
 # Diagnostics --------------------------------------------------------------
 
-# kept, not kept or failed, for each row of a per_chain table. A table
-# without 'status' counts every chain as successful, and one without 'kept'
+# kept, not kept or failed, for each row of a per_chain table; a status
+# other than "ok", or NA, is failed. A table without 'status' counts every
+# chain as successful, and one without 'kept'
 # counts every successful chain as kept.
 .chain_status <- function(per_chain) {
   failed <- if (is.null(per_chain$status)) {
     rep(FALSE, nrow(per_chain))
   } else {
-    per_chain$status != "ok"
+    !(per_chain$status %in% "ok")
   }
   kept <- if (is.null(per_chain$kept)) {
     rep(TRUE, nrow(per_chain))
@@ -364,11 +373,15 @@ plot_correlation <- function(musica, model_id, result_name = "result",
   return(factor(group, levels = levels))
 }
 
-.plot_parameter_diagnostics <- function(per_parameter, threshold) {
+.plot_parameter_diagnostics <- function(per_parameter, threshold,
+                                        model_id) {
   per_parameter$group <- .parameter_groups(per_parameter$parameter)
   metrics <- c("Split R-hat" = "rhat", "Bulk ESS" = "ess_bulk",
                "Tail ESS" = "ess_tail")
   data <- .long_metrics(per_parameter, metrics, "group")
+  if (nrow(data) == 0) {
+    stop("Model '", model_id, "' has no per-parameter values to plot.")
+  }
   p <- ggplot2::ggplot(data, ggplot2::aes(x = .data$group,
                                           y = .data$value)) +
     ggplot2::geom_boxplot(outlier.size = 0.8) +
@@ -465,7 +478,8 @@ plot_diagnostics <- function(musica, model_id, result_name = "result",
         "motive() computes them for NUTS fits only."
       )
     }
-    p <- .plot_parameter_diagnostics(diagnostics$per_parameter, threshold)
+    p <- .plot_parameter_diagnostics(diagnostics$per_parameter, threshold,
+                                     model_id)
   }
   p <- .gg_default_theme(p, text_size)
   if (type == "parameters") {

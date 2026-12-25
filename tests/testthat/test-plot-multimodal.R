@@ -29,6 +29,19 @@ test_that("plot_correlation() draws one tile per signature pair", {
   expect_no_error(ggplot2::ggplot_build(p))
 })
 
+test_that("plot_correlation() keeps a diagonal rounded just above 1", {
+  # Correlations computed as L L^T can exceed 1 by rounding; outside the
+  # fill limits they would be drawn grey, like missing values
+  labels <- c("A:S1", "A:S2")
+  correlation <- matrix(c(1 + 1e-15, 0.3, 0.3, 1 + 1e-15), nrow = 2,
+                        dimnames = list(labels, labels))
+  map <- data.frame(label = labels, modality = "A", signature = c("S1", "S2"))
+  data <- musicatk:::.correlation_long(correlation, NULL, map,
+                                       list(A = labels))
+  expect_true(all(data$value >= -1 & data$value <= 1))
+  expect_equal(data$value[data$row == data$column], c(1, 1))
+})
+
 test_that("plot_correlation() shows the current signature names", {
   data(musica)
   m <- .toy_motive(musica)
@@ -130,6 +143,17 @@ test_that("plot_correlation() checks its input", {
     regexp = paste0("needs each signature of the correlation to belong to ",
                     "one modality.*MP1")
   )
+  labels <- c("A:S1", "A:S2")
+  map <- data.frame(label = labels, modality = "A", signature = c("S1", "S2"))
+  expect_error(
+    musicatk:::.check_correlation_map(diag(2), map, "toy"),
+    regexp = "The 'correlation' of model 'toy' must have the signature labels"
+  )
+  extra <- diag(3)
+  dimnames(extra) <- list(c(labels, "B:S1"), c(labels, "B:S1"))
+  expect_error(musicatk:::.check_correlation_map(extra, map, "toy"),
+    regexp = "in no modality or in several: B:S1"
+  )
   m <- add_multimodal_result(m, "result", "no_correlation",
     method = "example",
     signatures = list(
@@ -176,6 +200,10 @@ test_that("plot_diagnostics() summarizes the chains", {
   status <- musicatk:::.chain_status(.toy_diagnostics()$per_chain)
   expect_identical(as.character(status), c("kept", "not kept", "failed"))
   expect_identical(levels(status), c("kept", "not kept", "failed"))
+  per_chain <- .toy_diagnostics()$per_chain
+  per_chain$status[2] <- NA
+  expect_identical(as.character(musicatk:::.chain_status(per_chain)),
+                   c("kept", "failed", "failed"))
 
   # An ADVI fit has only the approximate marginal likelihood
   m <- .toy_motive(musica, diagnostics = .toy_diagnostics(advi = TRUE),
@@ -235,6 +263,12 @@ test_that("plot_diagnostics() checks its input", {
   )
   expect_error(plot_diagnostics(m, "motive_toy", type = "parameters"),
     regexp = "Model 'motive_toy' has no per-parameter diagnostics"
+  )
+  no_values <- .toy_diagnostics()
+  no_values$per_parameter[, c("rhat", "ess_bulk", "ess_tail")] <- NA_real_
+  m <- .toy_motive(musica, diagnostics = no_values, overwrite = TRUE)
+  expect_error(plot_diagnostics(m, "motive_toy", type = "parameters"),
+    regexp = "Model 'motive_toy' has no per-parameter values to plot"
   )
   per_chain <- .toy_diagnostics(advi = TRUE)$per_chain
   per_chain$amlp <- NA_real_
