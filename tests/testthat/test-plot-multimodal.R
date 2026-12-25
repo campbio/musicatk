@@ -1,0 +1,250 @@
+# plot_correlation() and plot_diagnostics() on toy multimodal models
+# (helper-multimodal.R); no Stan.
+
+# The geoms of a plot's layers, such as "GeomTile"
+.layer_geoms <- function(p) {
+  unname(vapply(p$layers, function(layer) class(layer$geom)[1],
+                character(1)))
+}
+
+.layer_data_of <- function(p, geom) {
+  p$layers[[which(.layer_geoms(p) == geom)]]$data
+}
+
+test_that("plot_correlation() draws one tile per signature pair", {
+  data(musica)
+  m <- .toy_motive(musica)
+  p <- plot_correlation(m, "motive_toy")
+  expect_s3_class(p, "ggplot")
+  expect_identical(nrow(p$data), 25L)
+  expect_identical(levels(p$data$row_modality), c("SBS96", "TOYA"))
+  expect_identical(levels(p$data$column_modality), c("SBS96", "TOYA"))
+  expect_identical(p$scales$get_scales("fill")$limits, c(-1, 1))
+  # The first signature is at the top: the row levels are reversed
+  expect_identical(levels(p$data$row)[1], "TOYA:Signature2")
+  expect_identical(levels(p$data$column)[1], "SBS96:Signature1")
+  pair <- p$data$row == "SBS96:Signature1" &
+    p$data$column == "TOYA:Signature1"
+  expect_equal(p$data$value[pair], 0.6)
+  expect_no_error(ggplot2::ggplot_build(p))
+})
+
+test_that("plot_correlation() shows the current signature names", {
+  data(musica)
+  m <- .toy_motive(musica)
+  m <- name_signatures(m, "motive_toy", c("Clock", "APOBEC"),
+    modality = "TOYA"
+  )
+  p <- plot_correlation(m, "motive_toy")
+  expect_true(all(c("Clock", "APOBEC") %in% p$data$column_signature))
+  expect_false("Signature2" %in%
+                 p$data$column_signature[p$data$column_modality == "TOYA"])
+  built <- ggplot2::ggplot_build(p)
+  x_labels <- unlist(lapply(built$layout$panel_scales_x, function(scale) {
+    scale$get_labels()
+  }))
+  expect_true(all(c("Clock", "APOBEC", "Signature3") %in% x_labels))
+})
+
+test_that("plot_correlation() marks credible correlations", {
+  data(musica)
+  m <- .toy_motive(musica)
+  p <- plot_correlation(m, "motive_toy")
+  expect_true("GeomPoint" %in% .layer_geoms(p))
+  marked <- .layer_data_of(p, "GeomPoint")
+  expect_setequal(
+    paste(marked$row, marked$column),
+    c("SBS96:Signature1 TOYA:Signature1", "TOYA:Signature1 SBS96:Signature1")
+  )
+  expect_match(p$labels$caption, "95% credible interval excludes 0")
+
+  # credible_only = TRUE greys out the rest instead
+  p <- plot_correlation(m, "motive_toy", credible_only = TRUE)
+  expect_false("GeomPoint" %in% .layer_geoms(p))
+  off_diagonal <- p$data$row != p$data$column
+  expect_true(all(is.na(p$data$value[off_diagonal & !p$data$credible])))
+  expect_false(anyNA(p$data$value[!off_diagonal | p$data$credible]))
+  expect_match(p$labels$caption, "95% credible interval includes 0")
+})
+
+test_that("plot_correlation() works without credible intervals", {
+  data(musica)
+  m <- .toy_motive(musica, intervals = FALSE)
+  p <- plot_correlation(m, "motive_toy")
+  expect_false("GeomPoint" %in% .layer_geoms(p))
+  expect_null(p$labels$caption)
+  expect_false(any(p$data$credible))
+  expect_error(plot_correlation(m, "motive_toy", credible_only = TRUE),
+    regexp = "'credible_only = TRUE' needs credible intervals of"
+  )
+})
+
+test_that("plot_correlation() plots the modalities asked for", {
+  data(musica)
+  m <- .toy_motive(musica)
+  p <- plot_correlation(m, "motive_toy", modality = "TOYA")
+  expect_identical(nrow(p$data), 4L)
+  expect_identical(levels(p$data$row_modality), "TOYA")
+  p <- plot_correlation(m, "motive_toy", modality = c("TOYA", "SBS96"))
+  expect_identical(levels(p$data$row_modality), c("TOYA", "SBS96"))
+  expect_error(plot_correlation(m, "motive_toy", modality = "DBS78"),
+    regexp = "'modality' must be one or more of the model's modalities"
+  )
+  expect_error(
+    plot_correlation(m, "motive_toy", modality = c("TOYA", "TOYA")),
+    regexp = "'modality' must be one or more of the model's modalities"
+  )
+})
+
+test_that("signatures are clustered within each modality", {
+  labels <- c(paste0("A:S", 1:4), paste0("B:S", 1:2))
+  correlation <- diag(6)
+  dimnames(correlation) <- list(labels, labels)
+  correlation["A:S1", "A:S3"] <- correlation["A:S3", "A:S1"] <- 0.9
+  correlation["A:S2", "A:S4"] <- correlation["A:S4", "A:S2"] <- 0.8
+  correlation["A:S1", "A:S2"] <- correlation["A:S2", "A:S1"] <- -0.5
+  by_modality <- list(A = labels[1:4], B = labels[5:6])
+  clustered <- musicatk:::.cluster_within_modality(correlation, by_modality)
+  expect_named(clustered, c("A", "B"))
+  expect_setequal(clustered$A, by_modality$A)
+  position <- stats::setNames(seq_along(clustered$A), clustered$A)
+  expect_identical(abs(position[["A:S1"]] - position[["A:S3"]]), 1L)
+  expect_identical(abs(position[["A:S2"]] - position[["A:S4"]]), 1L)
+  # Fewer than 3 signatures keep their order
+  expect_identical(clustered$B, by_modality$B)
+
+  data(musica)
+  m <- .toy_motive(musica)
+  p <- plot_correlation(m, "motive_toy", cluster = TRUE)
+  expect_identical(nrow(p$data), 25L)
+})
+
+test_that("plot_correlation() checks its input", {
+  data(musica)
+  m <- .toy_motive(musica)
+  expect_error(plot_correlation(m, "nothing"),
+    regexp = "The multimodal model 'nothing' was not found"
+  )
+  m <- .toy_motet(m)
+  expect_error(plot_correlation(m, "motet_toy"),
+    regexp = paste0("needs each signature of the correlation to belong to ",
+                    "one modality.*MP1")
+  )
+  m <- add_multimodal_result(m, "result", "no_correlation",
+    method = "example",
+    signatures = list(
+      SBS96 = signatures(m, "result", "SBS96", "motive_toy"),
+      TOYA = signatures(m, "result", "TOYA", "motive_toy")
+    ),
+    exposures = list(
+      SBS96 = exposures(m, "result", "SBS96", "motive_toy"),
+      TOYA = exposures(m, "result", "TOYA", "motive_toy")
+    )
+  )
+  expect_error(plot_correlation(m, "no_correlation"),
+    regexp = "The multimodal model 'no_correlation' has no 'correlation'"
+  )
+  expect_error(plot_correlation(m, "motive_toy", cluster = NA),
+    regexp = "'cluster' must be TRUE or FALSE"
+  )
+  expect_error(plot_correlation(m, "motive_toy", credible_only = "yes"),
+    regexp = "'credible_only' must be TRUE or FALSE"
+  )
+  expect_error(plot_correlation(m, "motive_toy", text_size = -1),
+    regexp = "'text_size' must be one positive number"
+  )
+})
+
+test_that("plot_diagnostics() summarizes the chains", {
+  data(musica)
+  m <- .toy_motive(musica, diagnostics = .toy_diagnostics())
+  p <- plot_diagnostics(m, "motive_toy")
+  expect_s3_class(p, "ggplot")
+  expect_identical(levels(p$data$metric), c(
+    "Mean log posterior", "Approximate marginal log likelihood",
+    "Largest split R-hat", "Divergent transitions"
+  ))
+  # Failed chains have no values but keep their place on the x axis
+  expect_identical(levels(p$data$chain), c("1", "2", "3"))
+  expect_setequal(as.character(p$data$status), c("kept", "not kept"))
+  threshold <- .layer_data_of(p, "GeomHline")
+  expect_identical(nrow(threshold), 1L)
+  expect_identical(as.character(threshold$metric), "Largest split R-hat")
+  expect_identical(threshold$yintercept, 1.05)
+  expect_no_error(ggplot2::ggplot_build(p))
+
+  status <- musicatk:::.chain_status(.toy_diagnostics()$per_chain)
+  expect_identical(as.character(status), c("kept", "not kept", "failed"))
+  expect_identical(levels(status), c("kept", "not kept", "failed"))
+
+  # An ADVI fit has only the approximate marginal likelihood
+  m <- .toy_motive(musica, diagnostics = .toy_diagnostics(advi = TRUE),
+                   overwrite = TRUE)
+  p <- plot_diagnostics(m, "motive_toy")
+  expect_identical(as.character(unique(p$data$metric)),
+                   "Approximate marginal log likelihood")
+  expect_false("GeomHline" %in% .layer_geoms(p))
+})
+
+test_that("plot_diagnostics() draws the lp__ trace of each chain", {
+  data(musica)
+  m <- .toy_motive(musica, diagnostics = .toy_diagnostics())
+  p <- plot_diagnostics(m, "motive_toy", type = "trace")
+  expect_identical(nrow(p$data), 20L)
+  expect_false(any(p$data$warmup))
+  expect_setequal(as.character(p$data$status), c("kept", "not kept"))
+  expect_false("GeomRect" %in% .layer_geoms(p))
+  p <- plot_diagnostics(m, "motive_toy", type = "trace", warmup = TRUE)
+  expect_identical(nrow(p$data), 40L)
+  expect_identical(.layer_geoms(p)[1], "GeomRect")
+  expect_no_error(ggplot2::ggplot_build(p))
+})
+
+test_that("plot_diagnostics() shows R-hat and ESS by parameter group", {
+  data(musica)
+  m <- .toy_motive(musica, diagnostics = .toy_diagnostics())
+  p <- plot_diagnostics(m, "motive_toy", type = "parameters")
+  expect_identical(levels(p$data$group), c(
+    "signatures", "exposures", "mu", "sigma", "correlation"
+  ))
+  expect_identical(levels(p$data$metric),
+                   c("Split R-hat", "Bulk ESS", "Tail ESS"))
+  # The one NA R-hat is left out
+  expect_identical(nrow(p$data), 17L)
+  threshold <- .layer_data_of(p, "GeomHline")
+  expect_identical(as.character(threshold$metric), "Split R-hat")
+  expect_no_error(ggplot2::ggplot_build(p))
+  groups <- musicatk:::.parameter_groups(c("zeta[1]", "mu[a]", "alpha"))
+  expect_identical(levels(groups), c("mu", "alpha", "zeta"))
+})
+
+test_that("plot_diagnostics() checks its input", {
+  data(musica)
+  m <- .toy_motive(musica, diagnostics = S4Vectors::SimpleList())
+  expect_error(plot_diagnostics(m, "motive_toy"),
+    regexp = "Model 'motive_toy' has no diagnostics to plot"
+  )
+  m <- .toy_motive(musica, diagnostics = .toy_diagnostics(advi = TRUE),
+                   overwrite = TRUE)
+  expect_error(plot_diagnostics(m, "motive_toy", type = "trace"),
+    regexp = "Model 'motive_toy' has no lp__ trace"
+  )
+  expect_error(plot_diagnostics(m, "motive_toy", type = "parameters"),
+    regexp = "Model 'motive_toy' has no per-parameter diagnostics"
+  )
+  per_chain <- .toy_diagnostics(advi = TRUE)$per_chain
+  per_chain$amlp <- NA_real_
+  m <- .toy_motive(musica,
+    diagnostics = S4Vectors::SimpleList(list(per_chain = per_chain)),
+    overwrite = TRUE
+  )
+  expect_error(plot_diagnostics(m, "motive_toy"),
+    regexp = "Model 'motive_toy' has no per-chain values to plot"
+  )
+  expect_error(plot_diagnostics(m, "motive_toy", warmup = NA),
+    regexp = "'warmup' must be TRUE or FALSE"
+  )
+  expect_error(plot_diagnostics(m, "motive_toy", type = "pairs"),
+    regexp = "'arg' should be one of"
+  )
+})
