@@ -435,10 +435,28 @@ motive_priors <- function(alpha = NULL, mu = NULL,
   return(per_chain)
 }
 
+# diagnostics$lp_trace for NUTS: lp__ at every iteration of every chain
+# that returned draws, warmup included. 'returned' are Stan's chain IDs, in
+# the order of the fit's chains.
+.nuts_lp_trace <- function(fits, returned, iter_warmup) {
+  lp <- rstan::get_logposterior(fits, inc_warmup = TRUE)
+  traces <- lapply(seq_along(returned), function(i) {
+    n <- length(lp[[i]])
+    data.frame(
+      chain = rep(returned[i], n), iteration = seq_len(n),
+      warmup = seq_len(n) <= iter_warmup, lp = as.numeric(lp[[i]])
+    )
+  })
+  trace <- do.call(rbind, traces)
+  rownames(trace) <- NULL
+  return(trace)
+}
+
 # The chains of a fit (NULL for failed ones), NUTS chains aligned within
-# themselves, and the first columns of diagnostics$per_chain
+# themselves, the first columns of diagnostics$per_chain, and for NUTS the
+# lp__ trace
 .motive_chains <- function(fits, algorithm, k, motifs, samples, control,
-                           chains, iter_sampling) {
+                           chains, iter_warmup, iter_sampling) {
   if (algorithm == "nuts") {
     values <- tryCatch(as.array(fits), error = function(e) NULL)
     if (is.null(values) || length(dim(values)) != 3 || dim(values)[1] == 0) {
@@ -463,10 +481,12 @@ motive_priors <- function(alpha = NULL, mu = NULL,
       seconds = unname(rowSums(rstan::get_elapsed_time(fits))),
       sampler = sampler, max_treedepth = control$max_treedepth
     )
+    lp_trace <- .nuts_lp_trace(fits, returned, iter_warmup)
     placed <- vector("list", chains)
     placed[returned] <- fit_chains
     fit_chains <- placed
-    return(list(chains = fit_chains, per_chain = per_chain))
+    return(list(chains = fit_chains, per_chain = per_chain,
+                lp_trace = lp_trace))
   }
 
   fit_chains <- vector("list", length(fits))
@@ -627,9 +647,11 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 
 # Results ------------------------------------------------------------------
 
-# diagnostics$per_chain, and for NUTS diagnostics$per_parameter, from the
-# selected chains; warns about divergences and high R-hat in the kept draws
-.motive_diagnostics <- function(selected, algorithm, control) {
+# diagnostics$per_chain, and for NUTS diagnostics$per_parameter and
+# diagnostics$lp_trace, from the selected chains; warns about divergences
+# and high R-hat in the kept draws
+.motive_diagnostics <- function(selected, algorithm, control,
+                                lp_trace = NULL) {
   per_chain <- selected$per_chain[, c(
     "chain", "status", "seconds", "mean_lp", "amlp", "max_rhat",
     "n_divergent", "n_max_treedepth", "borda", "agrees", "kept", "reference"
@@ -640,6 +662,7 @@ motive_priors <- function(alpha = NULL, mu = NULL,
     return(diagnostics)
   }
   diagnostics$per_parameter <- .per_parameter(selected$chains)
+  diagnostics$lp_trace <- lp_trace
   divergent <- sum(per_chain$n_divergent[per_chain$kept])
   if (divergent > 0) {
     warning(divergent, " divergent transitions in the kept chains. ",
@@ -738,8 +761,12 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 #' signature's mean exposure (\code{mu}) and coefficient of variation
 #' (\code{sigma}), read with \code{\link{other_parameters}} and
 #' \code{\link{credible_intervals}}; per-chain and per-parameter
-#' diagnostics (\code{\link{diagnostics}}); and the settings and priors
-#' used (\code{\link{fit_settings}}).
+#' diagnostics (\code{\link{diagnostics}}), and for NUTS the log posterior
+#' density (\code{lp__}) of every iteration of every chain, warmup
+#' included (\code{diagnostics()$lp_trace}); and the settings and priors
+#' used (\code{\link{fit_settings}}). \code{\link{plot_correlation}} and
+#' \code{\link{plot_diagnostics}} plot the correlation and the
+#' diagnostics.
 #'
 #' \strong{Draws.} With \code{keep_draws = TRUE}, the aligned draws of the
 #' kept chains are stored too, read with \code{\link{posterior_draws}}.
@@ -862,7 +889,8 @@ motive <- function(musica, modality, num_signatures,
   # Draws, alignment, chain selection, summaries
   extracted <- .motive_chains(fits, algorithm, k, lapply(counts, rownames),
                               colnames(counts[[1]]), control, chains,
-                              iter_sampling)
+                              iter_warmup, iter_sampling)
+  lp_trace <- extracted$lp_trace
   # The draws of every chain are no longer needed: free them, as they can
   # take hundreds of MB
   rm(fits)
@@ -871,7 +899,8 @@ motive <- function(musica, modality, num_signatures,
   rm(extracted)
   pooled <- .pool_chains(selected$chains, selected$kept)
   summary <- .motive_summaries(pooled, control$probs)
-  diagnostics <- .motive_diagnostics(selected, algorithm, control)
+  diagnostics <- .motive_diagnostics(selected, algorithm, control,
+                                     lp_trace)
   fit_settings <- list(
     engine = "stan", algorithm = algorithm, seed = seed, chains = chains,
     iter_warmup = iter_warmup, iter_sampling = iter_sampling,
