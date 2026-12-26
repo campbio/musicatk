@@ -21,8 +21,9 @@
 # time, the convergence diagnostics, each signature's mean exposure with
 # its credible interval, and each signature's closest COSMIC match.
 #
-# Run from the repository root (it downloads a few GB from the GDC and
-# takes hours; run it in the background):
+# Run from the repository root (it downloads about 120 MB from the GDC,
+# builds count tables for every lung sample and fits the model, so it
+# takes well over an hour; run it in the background):
 #   Rscript dev/motive-article/select-samples.R \
 #     > dev/motive-article/select-samples.out 2>&1
 #

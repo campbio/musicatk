@@ -139,7 +139,7 @@ build_standard_table(lung, g, "IND83")
 tables and the number of signatures to find in each. Fitting is the slow
 step, so `cores` lets the chains run in parallel.
 
-```{r fit}
+```{r fit, warning = TRUE}
 # Fit the three modalities jointly
 lung <- motive(lung,
   modality = c("SBS96", "DBS78", "IND83"),
@@ -221,24 +221,26 @@ plot_signatures(lung, model, modality = "IND83")
 ```
 
 To find out which known processes these are, compare them to the COSMIC
-catalogue. `compare_cosmic_v3()` plots each fitted signature beside the
-COSMIC signatures it resembles and returns the similarities.
+catalogue. `compare_cosmic_v3()` plots each fitted signature beside every
+COSMIC signature it is at least `threshold` similar to, and returns the
+similarities. A signature that resembles nothing that closely gets no
+panel of its own.
 
 ```{r cosmic_sbs, fig.alt = "The fitted SBS96 signatures beside their COSMIC matches"}
 sbs_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "SBS96", threshold = 0.8
+  modality = "SBS96", threshold = 0.8, result_rename = "MOTIVE"
 )
 ```
 
 ```{r cosmic_dbs, fig.alt = "The fitted DBS78 signatures beside their COSMIC matches"}
 dbs_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "DBS78", threshold = 0.8
+  modality = "DBS78", threshold = 0.8, result_rename = "MOTIVE"
 )
 ```
 
 ```{r cosmic_ind, fig.alt = "The fitted IND83 signatures beside their COSMIC matches"}
 ind_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "IND83", threshold = 0.8
+  modality = "IND83", threshold = 0.8, result_rename = "MOTIVE"
 )
 ```
 
@@ -281,7 +283,7 @@ ind_best <- closest_cosmic(
 )
 ```
 
-```{r show_best}
+```{r show_best, echo = FALSE}
 sbs_best
 dbs_best
 ind_best
@@ -296,10 +298,31 @@ convenience, and a signature with a middling cosine is a resemblance, not
 an identification.
 
 ```{r name_signatures}
-# Name each signature after its closest COSMIC match
-name_signatures(lung, model, sbs_best$cosmic, modality = "SBS96")
-name_signatures(lung, model, dbs_best$cosmic, modality = "DBS78")
-name_signatures(lung, model, ind_best$cosmic, modality = "IND83")
+# The closest match of each signature, read off the table above
+sbs_names <- c("SBS3", "SBS26", "SBS4", "SBS15", "SBS7b", "SBS2")
+dbs_names <- c("DBS1", "DBS2", "DBS13")
+ind_names <- c("ID3", "ID2", "ID23", "ID1")
+
+# Rename the signatures of each modality
+name_signatures(lung, model, sbs_names, modality = "SBS96")
+name_signatures(lung, model, dbs_names, modality = "DBS78")
+name_signatures(lung, model, ind_names, modality = "IND83")
+```
+
+```{r check_names, echo = FALSE}
+# Stop the knit if a re-fit no longer gives the names written above,
+# rather than publish an article whose signatures are mislabelled
+check_names <- function(given, computed, modality) {
+  if (!identical(given, computed)) {
+    stop(
+      "The ", modality, " names written in the article are stale. This ",
+      "fit matches: ", paste(computed, collapse = ", ")
+    )
+  }
+}
+check_names(sbs_names, sbs_best$cosmic, "SBS96")
+check_names(dbs_names, dbs_best$cosmic, "DBS78")
+check_names(ind_names, ind_best$cosmic, "IND83")
 ```
 
 # The exposures
@@ -364,7 +387,7 @@ exposure_of <- function(label) {
 }
 ```
 
-```{r show_mu}
+```{r show_mu, echo = FALSE}
 average_exposure
 ```
 
@@ -432,7 +455,7 @@ cross <- cross[order(-cross$correlation), ]
 rownames(cross) <- NULL
 ```
 
-```{r show_cross}
+```{r show_cross, echo = FALSE}
 head(cross, 10)
 ```
 

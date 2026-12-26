@@ -232,13 +232,15 @@ plot_signatures(lung, model, modality = "IND83")
 <img src="tutorial_motive-figures/signatures_ind-1.png" alt="The fitted IND83 signatures" style="display: block; margin: auto;" />
 
 To find out which known processes these are, compare them to the COSMIC
-catalogue. `compare_cosmic_v3()` plots each fitted signature beside the
-COSMIC signatures it resembles and returns the similarities.
+catalogue. `compare_cosmic_v3()` plots each fitted signature beside every
+COSMIC signature it is at least `threshold` similar to, and returns the
+similarities. A signature that resembles nothing that closely gets no
+panel of its own.
 
 
 ``` r
 sbs_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "SBS96", threshold = 0.8
+  modality = "SBS96", threshold = 0.8, result_rename = "MOTIVE"
 )
 ```
 
@@ -247,7 +249,7 @@ sbs_matches <- compare_cosmic_v3(lung, model, "genome",
 
 ``` r
 dbs_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "DBS78", threshold = 0.8
+  modality = "DBS78", threshold = 0.8, result_rename = "MOTIVE"
 )
 ```
 
@@ -256,7 +258,7 @@ dbs_matches <- compare_cosmic_v3(lung, model, "genome",
 
 ``` r
 ind_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "IND83", threshold = 0.8
+  modality = "IND83", threshold = 0.8, result_rename = "MOTIVE"
 )
 ```
 
@@ -270,8 +272,7 @@ similar it is, as a cosine between 0 and 1.
 
 
 
-``` r
-sbs_best
+```
 #>    signature cosmic cosine
 #> 1 Signature1   SBS3  0.828
 #> 2 Signature2  SBS26  0.820
@@ -279,12 +280,10 @@ sbs_best
 #> 4 Signature4  SBS15  0.957
 #> 5 Signature5  SBS7b  0.954
 #> 6 Signature6   SBS2  0.726
-dbs_best
 #>    signature cosmic cosine
 #> 1 Signature1   DBS1  0.999
 #> 2 Signature2   DBS2  0.993
 #> 3 Signature3  DBS13  0.702
-ind_best
 #>    signature cosmic cosine
 #> 1 Signature1    ID3  0.985
 #> 2 Signature2    ID2  0.747
@@ -302,11 +301,18 @@ an identification.
 
 
 ``` r
-# Name each signature after its closest COSMIC match
-name_signatures(lung, model, sbs_best$cosmic, modality = "SBS96")
-name_signatures(lung, model, dbs_best$cosmic, modality = "DBS78")
-name_signatures(lung, model, ind_best$cosmic, modality = "IND83")
+# The closest match of each signature, read off the table above
+sbs_names <- c("SBS3", "SBS26", "SBS4", "SBS15", "SBS7b", "SBS2")
+dbs_names <- c("DBS1", "DBS2", "DBS13")
+ind_names <- c("ID3", "ID2", "ID23", "ID1")
+
+# Rename the signatures of each modality
+name_signatures(lung, model, sbs_names, modality = "SBS96")
+name_signatures(lung, model, dbs_names, modality = "DBS78")
+name_signatures(lung, model, ind_names, modality = "IND83")
 ```
+
+
 
 # The exposures
 
@@ -352,8 +358,7 @@ mu_interval <- credible_intervals(joint)$mu
 
 
 
-``` r
-average_exposure
+```
 #>      signature average lower upper
 #> 1   SBS96:SBS3   100.8  73.6 130.4
 #> 2  SBS96:SBS26    61.3  42.6  86.8
@@ -418,8 +423,7 @@ each with the range the model considers plausible.
 
 
 
-``` r
-head(cross, 10)
+```
 #>          first      second correlation lower upper
 #> 1   DBS78:DBS2  SBS96:SBS4        0.86  0.76  0.93
 #> 2    IND83:ID3  SBS96:SBS4        0.84  0.72  0.92

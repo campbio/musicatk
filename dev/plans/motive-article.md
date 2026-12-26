@@ -42,8 +42,9 @@ It:
 
 1. downloads the MAFs and builds the SBS96, DBS78 and IND83 tables with
    musicatk;
-2. predicts COSMIC v3.6 exposures (GRCh38 SBS and DBS, indel) with
-   `predict_exposure()` and picks the samples above, with the thresholds
+2. predicts COSMIC v3.6 GRCh38 SBS exposures with `predict_exposure()`
+   (the three groups are all defined by SBS signatures, so DBS and indel
+   exposures aren't needed) and picks the samples above, with the thresholds
    and counts written at the top of the script and printed in the
    output;
 3. writes the barcodes, one per line with a header, sorted, to
@@ -69,7 +70,8 @@ The first selection also found only 3 of the 5 mismatch repair samples
 and 1 of the 3 UV samples, because the minimum counts (5 DBS, 10 indels)
 drop exactly those samples: these are exome data, where mismatch repair
 tumours make few DBS and UV tumours few indels. The maintainer chose a
-minimum of one mutation per table, which keeps all of them, and
+minimum of one mutation in each of the DBS78 and IND83 tables (SBS96
+   stays at 50), which keeps all of them, and
 K = 6 (SBS96), 3 (DBS78), 4 (IND83). That fit gives every expected
 process a counterpart in another modality, and the article is written
 from it. No model defect, so no issue was opened.
@@ -86,7 +88,9 @@ As in decontX (its ADR 0007 and `dev/plans/2026-11-23-full-data-articles.md`):
   (results already in it) and `vignettes/articles/tutorial_motive-figures/`
   (PNGs). pkgdown renders the `.Rmd` without running any code and copies
   only the files it references, so the `.orig` never reaches the site.
-- **Setup chunk:** `collapse = TRUE`, `comment = "#>"`,
+- **Setup chunk:** `collapse = TRUE`, `comment = "#>"`, `fig.align`,
+  `warning = FALSE` (the fit chunk sets `warning = TRUE`, so Stan's
+  divergence warning is published while the download's noise is not),
   `fig.path = "tutorial_motive-figures/"`, `dev = "png"`, `dpi = 96`,
   `fig.cap = ""`, `message = FALSE`; every figure chunk gets `fig.alt`.
 - Opens with "Computed with musicatk `r packageVersion("musicatk")` on
@@ -94,10 +98,12 @@ As in decontX (its ADR 0007 and `dev/plans/2026-11-23-full-data-articles.md`):
   with `sessionInfo()`.
 - Seeds: `motive()` uses its own `seed` default; `set.seed()` before any
   other random step.
-- Signatures are named from their COSMIC match, not by position, so a
-  re-knit that reorders them still names them correctly. A hidden check
-  stops the knit if an expected process (SBS4, the MMR signature, UV) is
-  no longer matched.
+- Signature names are written out in a visible chunk, so the code a
+  reader copies runs as pasted, and a hidden check stops the knit if a
+  re-fit no longer gives those names or no longer contains an expected
+  process (SBS4, the MMR signature, UV). Every visible chunk must run
+  using only objects from earlier visible chunks; derivation and
+  formatting live in `echo = FALSE` chunks.
 
 ### Outline
 
@@ -141,9 +147,10 @@ Written for novices who copy code as is (standards, "User-facing code").
   "Multimodal signatures with MOTIVE".
 - `.Rbuildignore`: `^vignettes/articles$`, in its own commit, so the
   knitted article and its figures don't ship. This also stops the
-  existing articles and `vignettes/ui_screenshots` from shipping (an
-  AGENTS.md hygiene item), so the maintainer may drop the commit and
-  ignore only the new files instead.
+  existing articles from shipping. `vignettes/ui_screenshots`, which only
+  they reference, is a separate path and is left alone as its own AGENTS.md
+  hygiene item; the maintainer may drop the commit and ignore only the new
+  files instead.
 - `dev/RELEASE.md`: a step to re-knit the precomputed articles on `devel`
   before each release freeze.
 - AGENTS.md, Layout: one line on the `.Rmd.orig` convention.
