@@ -2,9 +2,9 @@
 title: "Multimodal signatures with MOTIVE"
 ---
 
-<!-- This is the source of tutorial_motive.Rmd. Edit this file, not the
-.Rmd, then knit it in R from vignettes/articles/, so the figures land
-next to the .Rmd:
+<!-- tutorial_motive.Rmd is generated: edit tutorial_motive.Rmd.orig
+and knit it again. Knit it in R from vignettes/articles/, so that the
+figures land next to the .Rmd:
 knitr::knit("tutorial_motive.Rmd.orig", "tutorial_motive.Rmd")
 The samples it uses come from dev/motive-article/select-samples.R. -->
 
@@ -227,20 +227,25 @@ similarities. A signature that resembles nothing that closely gets no
 panel of its own.
 
 ```{r cosmic_sbs, fig.alt = "The fitted SBS96 signatures beside their COSMIC matches"}
+# The catalogue version is named so that this page keeps comparing
+# against the one the names below were read from
 sbs_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "SBS96", threshold = 0.8, result_rename = "MOTIVE"
+  modality = "SBS96", threshold = 0.8, result_rename = "MOTIVE",
+  cosmic_version = "3.6"
 )
 ```
 
 ```{r cosmic_dbs, fig.alt = "The fitted DBS78 signatures beside their COSMIC matches"}
 dbs_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "DBS78", threshold = 0.8, result_rename = "MOTIVE"
+  modality = "DBS78", threshold = 0.8, result_rename = "MOTIVE",
+  cosmic_version = "3.6"
 )
 ```
 
 ```{r cosmic_ind, fig.alt = "The fitted IND83 signatures beside their COSMIC matches"}
 ind_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "IND83", threshold = 0.8, result_rename = "MOTIVE"
+  modality = "IND83", threshold = 0.8, result_rename = "MOTIVE",
+  cosmic_version = "3.6"
 )
 ```
 
@@ -258,7 +263,8 @@ closest_cosmic <- function(fitted, reference) {
       sum(signature * other) / sqrt(sum(signature^2) * sum(other^2))
     })
   }))
-  best <- max.col(similarity)
+  # 'first', not the default 'random', so a tie cannot change the name
+  best <- max.col(similarity, ties.method = "first")
   data.frame(
     signature = colnames(fitted),
     # Made unique: two signatures can be closest to the same COSMIC one
@@ -372,7 +378,7 @@ average_exposure <- data.frame(
 )
 # Stop the knit if a process the text below names is no longer found
 expected <- c(
-  "SBS96:SBS4", "SBS96:SBS15", "SBS96:SBS7b",
+  "SBS96:SBS4", "SBS96:SBS15", "SBS96:SBS7b", "SBS96:SBS2",
   "DBS78:DBS2", "DBS78:DBS1", "IND83:ID3", "IND83:ID2"
 )
 missing <- setdiff(expected, average_exposure$signature)
@@ -395,9 +401,17 @@ The averages say how sparse the smaller tables are. The smoking
 signature SBS4 contributes about `r exposure_of("SBS96:SBS4")` mutations
 to an average sample, while its double base substitution counterpart
 DBS2 contributes about `r exposure_of("DBS78:DBS2")` and its indel
-counterpart ID3 about `r exposure_of("IND83:ID3")`. The signatures that
-matched the catalogue poorly also sit at low averages, which is what a
-signature the data do not really need looks like.
+counterpart ID3 about `r exposure_of("IND83:ID3")`.
+
+In each of the two smaller modalities one signature carries most of the
+mutations and the rest sit near a floor of two to four: that is what the
+warning about choosing the number of signatures looks like in practice.
+The single base substitution signatures all carry a substantial share,
+including SBS2, which resembles the catalogue least of the six yet has
+the second largest average at `r exposure_of("SBS96:SBS2")`. A signature
+can be described poorly by any one catalogue entry and still account for
+many mutations, so a low cosine on its own is not evidence that a
+signature is spurious.
 
 # How the modalities move together
 

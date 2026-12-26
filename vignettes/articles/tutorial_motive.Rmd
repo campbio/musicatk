@@ -2,9 +2,9 @@
 title: "Multimodal signatures with MOTIVE"
 ---
 
-<!-- This is the source of tutorial_motive.Rmd. Edit this file, not the
-.Rmd, then knit it in R from vignettes/articles/, so the figures land
-next to the .Rmd:
+<!-- tutorial_motive.Rmd is generated: edit tutorial_motive.Rmd.orig
+and knit it again. Knit it in R from vignettes/articles/, so that the
+figures land next to the .Rmd:
 knitr::knit("tutorial_motive.Rmd.orig", "tutorial_motive.Rmd")
 The samples it uses come from dev/motive-article/select-samples.R. -->
 
@@ -239,8 +239,11 @@ panel of its own.
 
 
 ``` r
+# The catalogue version is named so that this page keeps comparing
+# against the one the names below were read from
 sbs_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "SBS96", threshold = 0.8, result_rename = "MOTIVE"
+  modality = "SBS96", threshold = 0.8, result_rename = "MOTIVE",
+  cosmic_version = "3.6"
 )
 ```
 
@@ -249,7 +252,8 @@ sbs_matches <- compare_cosmic_v3(lung, model, "genome",
 
 ``` r
 dbs_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "DBS78", threshold = 0.8, result_rename = "MOTIVE"
+  modality = "DBS78", threshold = 0.8, result_rename = "MOTIVE",
+  cosmic_version = "3.6"
 )
 ```
 
@@ -258,7 +262,8 @@ dbs_matches <- compare_cosmic_v3(lung, model, "genome",
 
 ``` r
 ind_matches <- compare_cosmic_v3(lung, model, "genome",
-  modality = "IND83", threshold = 0.8, result_rename = "MOTIVE"
+  modality = "IND83", threshold = 0.8, result_rename = "MOTIVE",
+  cosmic_version = "3.6"
 )
 ```
 
@@ -379,9 +384,17 @@ The averages say how sparse the smaller tables are. The smoking
 signature SBS4 contributes about 497.4 mutations
 to an average sample, while its double base substitution counterpart
 DBS2 contributes about 11.1 and its indel
-counterpart ID3 about 18.6. The signatures that
-matched the catalogue poorly also sit at low averages, which is what a
-signature the data do not really need looks like.
+counterpart ID3 about 18.6.
+
+In each of the two smaller modalities one signature carries most of the
+mutations and the rest sit near a floor of two to four: that is what the
+warning about choosing the number of signatures looks like in practice.
+The single base substitution signatures all carry a substantial share,
+including SBS2, which resembles the catalogue least of the six yet has
+the second largest average at 116.9. A signature
+can be described poorly by any one catalogue entry and still account for
+many mutations, so a low cosine on its own is not evidence that a
+signature is spurious.
 
 # How the modalities move together
 

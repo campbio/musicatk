@@ -84,9 +84,13 @@ cat("Minimum exposure proportion: MMR", mmr_min_prop, "| UV", uv_min_prop,
 cat("MMR signatures:", paste(mmr_sigs, collapse = ", "), "\n")
 cat("UV signatures:", paste(uv_sigs, collapse = ", "), "\n\n")
 
-# A step's result is computed once and then read from the cache
-cached <- function(name, expr) {
-  file <- file.path(cache_dir, paste0(name, ".rds"))
+# A step's result is computed once and then read from the cache. The
+# settings a step depends on go in its file name, so that changing them,
+# for example adding a project or another genome build, computes the step
+# again instead of silently reusing a result from the old settings.
+cached <- function(name, expr, settings = NULL) {
+  stamp <- paste(c(name, settings), collapse = "-")
+  file <- file.path(cache_dir, paste0(stamp, ".rds"))
   if (file.exists(file)) {
     cat("Reading", name, "from the cache\n")
     return(readRDS(file))
@@ -95,10 +99,13 @@ cached <- function(name, expr) {
   saveRDS(value, file)
   return(value)
 }
+# What each cached step depends on
+variant_settings <- c(sub("TCGA-", "", projects), genome)
+count_settings <- c(variant_settings, modalities)
 
 # Variants and the tumour type of every lung sample --------------------
 
-downloaded <- cached("variants", {
+downloaded <- cached("variants", settings = variant_settings, expr = {
   cat("Downloading the masked somatic mutations of",
       paste(projects, collapse = " and "), "from the GDC\n")
   variants <- NULL
@@ -138,7 +145,7 @@ cat("By tumour type:",
 
 # Count tables for every lung sample -----------------------------------
 
-counts <- cached("counts", {
+counts <- cached("counts", settings = count_settings, expr = {
   cat("Building the", paste(modalities, collapse = ", "), "tables\n")
   g <- select_genome(genome)
   musica <- create_musica_from_variants(variants, g, verbose = FALSE)
@@ -170,7 +177,7 @@ cat("Median counts of those samples:",
 
 # Predicted for every sample, not only the candidates, so the cache stays
 # valid when the thresholds above change
-exposure_props <- cached("cosmic_all", {
+exposure_props <- cached("cosmic_all", settings = count_settings, expr = {
   cat("Predicting COSMIC v3.6 SBS exposures for all",
       ncol(counts[["SBS96"]]), "samples\n")
   data(cosmic_v3_6_sbs_sigs_grch38, package = "musicatk")
