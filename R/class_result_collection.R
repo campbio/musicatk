@@ -308,6 +308,100 @@ setMethod(
   }
 )
 
+# The model IDs of 'collection': a character vector for one modality, or a
+# data.frame of every modality when 'modality' is NULL
+.collection_model_ids <- function(collection, modality) {
+  modalities <- names(collection@modality)
+  if (is.null(modalities)) {
+    modalities <- character(0)
+  }
+  if (is.null(modality)) {
+    ids <- lapply(modalities, function(m) {
+      found <- names(collection@modality[[m]])
+      if (is.null(found)) character(0) else found
+    })
+    return(data.frame(
+      modality = rep(modalities, lengths(ids)),
+      model_id = unlist(ids, use.names = FALSE),
+      stringsAsFactors = FALSE
+    ))
+  }
+  if (!is.character(modality) || length(modality) != 1 ||
+        !modality %in% modalities) {
+    stop(
+      "'modality' must be the name of one modality in the result. ",
+      "Modalities: ",
+      if (length(modalities) > 0) .head_items(modalities, end = ".") else
+        "none."
+    )
+  }
+  found <- names(collection@modality[[modality]])
+  if (is.null(found)) {
+    return(character(0))
+  }
+  return(found)
+}
+
+#' @title Retrieve the model IDs from a musica or result collection object
+#' @description Lists the IDs of the models that are stored in a result
+#' entry. A model ID is the name that \code{\link{get_model}} and the
+#' plotting and comparison functions use to refer to a model, such as the
+#' name that \code{\link{discover_signatures}} or \code{\link{motive}}
+#' gave to its result.
+#' @param x A \code{\linkS4class{musica}} or
+#' \code{\linkS4class{result_collection}} object.
+#' @param result The name of the result_list entry. Default
+#' \code{"result"}.
+#' @param modality The modality whose models are returned. If \code{NULL},
+#' the models of every modality in the result entry are returned. Default
+#' \code{NULL}.
+#' @param ... Other inputs
+#' @rdname model_ids
+#' @return A character vector of model IDs when \code{modality} is given,
+#' or a \code{data.frame} with the columns \code{modality} and
+#' \code{model_id} when \code{modality} is \code{NULL}.
+#' @seealso \code{\link{get_model}} to retrieve one of the models and
+#' \code{\link{get_modality}} to retrieve all of them.
+#' @export
+#' @examples
+#' data(res)
+#' # The models of one modality
+#' model_ids(res, "result", "SBS96")
+#' # Every model in the result entry
+#' model_ids(res, "result")
+setGeneric(
+  name = "model_ids",
+  def = function(x, ...) {
+    standardGeneric("model_ids")
+  }
+)
+
+#' @rdname model_ids
+setMethod(
+  f = "model_ids",
+  signature = "musica",
+  definition = function(x, result = "result", modality = NULL) {
+    entries <- names(x@result_list)
+    if (!is.character(result) || length(result) != 1 ||
+          !result %in% entries) {
+      stop(
+        "'result' must be the name of one result_list entry. Entries: ",
+        if (length(entries) > 0) .head_items(entries, end = ".") else "none."
+      )
+    }
+    return(.collection_model_ids(x@result_list[[result]], modality))
+  }
+)
+
+#' @rdname model_ids
+setMethod(
+  f = "model_ids",
+  signature = "result_collection",
+  definition = function(x, modality = NULL) {
+    return(.collection_model_ids(x, modality))
+  }
+)
+
 # Create the result_list entry 'result_name' of 'musica' and its 'modality'
 # when they are missing, and return 'musica'
 .ensure_collection <- function(musica, result_name, modality) {

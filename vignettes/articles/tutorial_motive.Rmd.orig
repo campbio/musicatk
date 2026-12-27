@@ -156,7 +156,8 @@ signatures to estimate within each modality is supplied to the
 # Fit the three modalities jointly
 musica <- motive(musica,
   modality = c("SBS96", "DBS78", "IND83"),
-  num_signatures = c(SBS96 = 5, DBS78 = 2, IND83 = 4)
+  num_signatures = c(SBS96 = 5, DBS78 = 2, IND83 = 4),
+  cores = 1
 )
 ```
 
@@ -175,12 +176,22 @@ signatures. It is therefore worthwhile to fit several values and to
 retain the one in which the signatures correspond most closely to known
 mutational processes.
 
-By default, the sampling chains are run one after another. On a machine
-with several cores, the `cores` parameter can be used to run them in
-parallel, which will reduce the run time considerably. The model is
-stored under a name that is derived from the numbers of signatures:
+The `cores` parameter sets the number of sampling chains that are run at
+the same time, and is set to one here so that the code will run on any
+machine. Fitting is the slowest step of this tutorial, so on a machine
+with several cores it is worth raising `cores` to the number of chains,
+which will reduce the run time considerably.
+
+Each model is stored under an ID, which is the name that the plotting and
+comparison functions use to refer to it. When an ID is not supplied,
+`motive` derives one from the numbers of signatures. The `model_ids`
+function can be used to list the models that an object contains:
 
 ```{r model_id}
+# The models that have been stored for the SBS96 modality
+model_ids(musica, "result", "SBS96")
+
+# This tutorial uses the model that was just fitted
 model <- "motive_5_2_4"
 ```
 
@@ -201,9 +212,9 @@ plot_diagnostics(musica, model, type = "chains")
 The chain that was retained is indicated in the legend. The top two
 panels show how well each chain fit the data, and the bottom two panels
 show the diagnostics that indicate a problem with the sampling. The
-largest split R-hat within a chain should fall below the dashed
-threshold, and the number of divergent transitions should be zero or
-close to zero. The chains that were not retained are still informative,
+largest split R-hat within a chain, which is described in the next
+section, should fall below the dashed threshold, and the number of
+divergent transitions should be zero or close to zero. The chains that were not retained are still informative,
 because several chains that arrive at similar estimates indicate that the
 fit is reproducible.
 
@@ -217,11 +228,26 @@ plot_diagnostics(musica, model, type = "trace")
 ```
 
 Diagnostics for the individual parameters can be displayed by setting
-`type = "parameters"`. An R-hat near one indicates that the draws are
-well mixed, and the effective sample size indicates the number of
-independent draws that the chain is worth. A small number of parameters
-with a low effective sample size is common, whereas an entire group of
-parameters with low values would indicate a problem:
+`type = "parameters"`. Two quantities are shown for each parameter:
+
+* **Split R-hat** compares the variance of the draws between several
+  segments of the chains to the variance within them. A value near one
+  indicates that the segments agree with one another and that the chain
+  has converged, while a larger value indicates that it has not. Values
+  below 1.05 are generally considered acceptable.
+* **Effective sample size (ESS)** is the number of independent draws that
+  the chain is worth, which is smaller than the number of iterations
+  because consecutive draws are correlated. The bulk ESS describes the
+  center of the distribution of a parameter and the tail ESS describes
+  its extremes, which matter for the credible intervals.
+
+Both are described in more detail in the
+[Stan reference manual](https://mc-stan.org/docs/reference-manual/analysis.html)
+and in
+[Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221), which
+introduced the versions of these statistics that are used here. A small
+number of parameters with a low effective sample size is common, whereas
+an entire group of parameters with low values would indicate a problem:
 
 ```{r diagnostics_parameters, fig.alt = "R-hat and effective sample size by parameter group"}
 plot_diagnostics(musica, model, type = "parameters")

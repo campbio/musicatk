@@ -101,6 +101,7 @@ reference:
   - '`add_result`'
   - '`get_model`'
   - '`get_result_list_entry`'
+  - '`model_ids`'
   - '`get_modality`'
   - '`result_list`'
   - '`hyperparameter`'
