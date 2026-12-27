@@ -526,10 +526,14 @@ and illustrates how the joint model can support the interpretation of a
 signature that is difficult to identify on its own.
 
 The ultraviolet light signature SBS7b is correlated with DBS1, at
-0.86 (0.67 to 0.96). This estimate is based
-on the small number of sun-damaged tumors in the cohort, and the width of
-the interval reflects that, so while the model is confident that the two
-signatures increase together, the strength of the relationship is not
+0.86 (0.67 to 0.96). Only three samples in
+this cohort have a high proportion of their mutations attributed to
+ultraviolet light, and all three are lung squamous cell carcinomas.
+Tissue in the lung is not exposed to ultraviolet light, so these samples
+may be metastases to the lung from a primary tumor of the skin. Note that
+this estimate is based on those three samples alone, and the width of the
+credible interval reflects that, so while the model is confident that the
+two signatures increase together, the strength of the relationship is not
 precisely estimated.
 
 The correlations become progressively weaker further down the table. A
