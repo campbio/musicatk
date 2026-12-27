@@ -36,9 +36,10 @@ Every sample must have mutations in all three tables.
 
 ### Selection script
 
-`dev/motive-article/select-samples.R`, with its output recorded in
-`dev/motive-article/select-samples.out`, as in `dev/motive-validation/`.
-It:
+`inst/script/tcga_lung_100.R`, with its output recorded in
+`inst/script/tcga_lung_100.out`. It lives in `inst/script/` rather than
+`dev/`, because the article points readers at it and `dev/` is for
+developers only. It:
 
 1. downloads the MAFs and builds the SBS96, DBS78 and IND83 tables with
    musicatk;
@@ -48,7 +49,8 @@ It:
    and counts written at the top of the script and printed in the
    output;
 3. writes the barcodes, one per line with a header, sorted, to
-   `inst/extdata/motive_tcga_lung_samples.txt`;
+   `inst/extdata/tcga_lung_100.txt`, named for the cohort rather than
+   the model, since MOTET will use the same samples;
 4. runs a test fit with `motive()` at K = 7 for every modality (the
    maintainer's choice) with the article's settings, and records the run
    time, diagnostics, each signature's mean exposure `mu` with its
@@ -72,9 +74,11 @@ drop exactly those samples: these are exome data, where mismatch repair
 tumours make few DBS and UV tumours few indels. The maintainer chose a
 minimum of one mutation in each of the DBS78 and IND83 tables (SBS96
    stays at 50), which keeps all of them, and
-K = 6 (SBS96), 3 (DBS78), 4 (IND83). That fit gives every expected
-process a counterpart in another modality, and the article is written
-from it. No model defect, so no issue was opened.
+K = 6 (SBS96), 3 (DBS78), 4 (IND83). On reviewing that fit the
+maintainer lowered it again to K = 5 (SBS96), 2 (DBS78), 4 (IND83),
+which drops the leftover DBS signature and splits nothing; the article
+is written from that fit. Every expected process has a counterpart in
+another modality. No model defect, so no issue was opened.
 
 ## The article: precomputed
 
@@ -119,7 +123,13 @@ Written for novices who copy code as is (standards, "User-facing code").
    One sentence on why these samples were chosen, pointing to the
    selection script on GitHub.
 3. **Fitting.** `motive()` with defaults, except `modality`,
-   `num_signatures` and `cores = 4`. Explain chains, warmup and run time.
+   `num_signatures` and `cores = 1`. The default is one core, because
+   readers paste the code as is and may have no parallel backend; the
+   argument is written out so it is easy to see and to raise. Explain
+   chains, warmup and run time, and define split R-hat and the effective
+   sample size with links to the Stan reference manual and Vehtari et
+   al. The model is looked up with `model_ids()` rather than by typing
+   its name.
 4. **Checking the fit.** `plot_diagnostics()` with `type = "chains"`,
    then `"trace"`, then `"parameters"`; what good convergence looks like.
 5. **Signatures.** `plot_signatures()` for each modality;
@@ -144,7 +154,7 @@ Written for novices who copy code as is (standards, "User-facing code").
 ## Other changes
 
 - `_pkgdown.yml`: the article in the navbar's "Vignettes" menu, as
-  "Multimodal signatures with MOTIVE".
+  "Joint analysis with MOTIVE".
 - `.Rbuildignore`: `^vignettes/articles$`, in its own commit, so the
   knitted article and its figures don't ship. This also stops the
   existing articles from shipping. `vignettes/ui_screenshots`, which only
@@ -155,6 +165,21 @@ Written for novices who copy code as is (standards, "User-facing code").
   before each release freeze.
 - AGENTS.md, Layout: one line on the `.Rmd.orig` convention.
 - `NEWS.md`: an entry under 2.7.41. DESCRIPTION: 2.7.41.
+- The object the article carries through is called `musica`, as in the
+  other tutorials, and the session information sits in a collapsed
+  `<details>` box.
+
+### `model_ids()`, added during the work
+
+The article needs the fitted model's id, and the package had no accessor
+that lists them: `get_model()` takes an id but nothing reports which ids
+a result holds. `model_ids()` was added to
+`R/class_result_collection.R` as an exported S4 generic with methods on
+`musica` and `result_collection`. It returns a character vector for one
+modality, and a data frame of modality and id when `modality` is
+omitted. It is tested in `tests/testthat/test-model-id.R`, documented,
+and listed in `_pkgdown.yml`. This is beyond the article itself, so the
+maintainer may prefer to split it into its own PR.
 
 ## Tests and checks
 
@@ -172,4 +197,5 @@ Written for novices who copy code as is (standards, "User-facing code").
 - Before handoff: `make test`, `make coverage`, `make lint` on changed
   files. Before the PR: `make check-full`, `make bioccheck`.
 
-No package code changes, so no results change.
+The only package code change is `model_ids()`, a new accessor that reads
+existing slots, so no results change.
