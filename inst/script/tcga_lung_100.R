@@ -1,7 +1,10 @@
-# Pick the TCGA lung samples used by the MOTIVE article, and run a test fit.
+# Choose the 100 TCGA lung samples in inst/extdata/tcga_lung_100.txt, and
+# run a test fit on them.
 #
-# The article (vignettes/articles/tutorial_motive.Rmd.orig) fits MOTIVE to
-# the SBS96, DBS78 and IND83 tables of about 100 TCGA lung samples. The
+# These samples are used by the MOTIVE article
+# (vignettes/articles/tutorial_motive.Rmd.orig), which fits the SBS96,
+# DBS78 and IND83 tables of all 100 of them jointly, and they are meant to
+# serve other multimodal models as well. The
 # samples are curated so that several mutational processes are clearly
 # present and each one marks more than one modality:
 #
@@ -12,8 +15,8 @@
 #     ID3).
 #
 # Every sample must have enough mutations in all three tables. The chosen
-# barcodes are written to inst/extdata/motive_tcga_lung_samples.txt, which
-# the article reads, so the article neither downloads every lung sample nor
+# barcodes are written to inst/extdata/tcga_lung_100.txt, which the article
+# reads, so that the article neither downloads every lung sample nor
 # repeats this selection.
 #
 # The script then fits MOTIVE once with the article's settings, so the
@@ -24,11 +27,10 @@
 # Run from the repository root (it downloads about 120 MB from the GDC,
 # builds count tables for every lung sample and fits the model, so it
 # takes well over an hour; run it in the background):
-#   Rscript dev/motive-article/select-samples.R \
-#     > dev/motive-article/select-samples.out 2>&1
+#   Rscript inst/script/tcga_lung_100.R > inst/script/tcga_lung_100.out 2>&1
 #
-# Intermediate results are cached in MOTIVE_ARTICLE_CACHE (by default
-# ~/.cache/musicatk-motive-article), so a second run skips the download and
+# Intermediate results are cached in MUSICATK_TCGA_LUNG_CACHE (by default
+# ~/.cache/musicatk-tcga-lung-100), so a second run skips the download and
 # the count tables. The thresholds and the number of signatures of the test
 # fit are set at the top of the script.
 
@@ -38,10 +40,10 @@ suppressPackageStartupMessages({
 })
 
 cache_dir <- path.expand(
-  Sys.getenv("MOTIVE_ARTICLE_CACHE", "~/.cache/musicatk-motive-article")
+  Sys.getenv("MUSICATK_TCGA_LUNG_CACHE", "~/.cache/musicatk-tcga-lung-100")
 )
 dir.create(cache_dir, showWarnings = FALSE, recursive = TRUE)
-barcode_file <- file.path("inst", "extdata", "motive_tcga_lung_samples.txt")
+barcode_file <- file.path("inst", "extdata", "tcga_lung_100.txt")
 if (!dir.exists(dirname(barcode_file))) {
   stop("Run this script from the repository root.")
 }
@@ -67,10 +69,10 @@ modalities <- c("SBS96", "DBS78", "IND83")
 # signature it is given: unneeded ones settle at a low mean exposure and
 # absorb noise rather than emptying out, so these follow the processes the
 # samples are expected to carry.
-test_k <- c(SBS96 = 6, DBS78 = 3, IND83 = 4)
+test_k <- c(SBS96 = 5, DBS78 = 2, IND83 = 4)
 seed <- 1
 
-cat("MOTIVE article sample selection,", format(Sys.Date()), "\n")
+cat("TCGA lung sample selection,", format(Sys.Date()), "\n")
 cat("musicatk", as.character(packageVersion("musicatk")),
     "| TCGAbiolinks", as.character(packageVersion("TCGAbiolinks")),
     "| rstan", as.character(packageVersion("rstan")), "\n")

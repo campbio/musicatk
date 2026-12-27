@@ -1,15 +1,15 @@
-context("Test the sample list of the MOTIVE article")
+context("Test the curated TCGA lung sample list")
 library("musicatk")
 
-test_that(desc = "The MOTIVE article's sample list is usable", {
-  sample_file <- system.file("extdata", "motive_tcga_lung_samples.txt",
+test_that(desc = "The curated TCGA lung sample list is usable", {
+  sample_file <- system.file("extdata", "tcga_lung_100.txt",
     package = "musicatk"
   )
   expect_true(file.exists(sample_file))
 
   samples <- read.table(sample_file, header = TRUE)$sample
-  # About 100 samples were chosen; the exact number depends on how many
-  # carry each process (dev/motive-article/select-samples.R)
+  # 100 samples were chosen by inst/script/tcga_lung_100.R; the test
+  # allows a range so that a re-selection does not have to change it
   expect_gt(length(samples), 50)
   expect_lt(length(samples), 150)
   expect_false(anyDuplicated(samples) > 0)
