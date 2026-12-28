@@ -411,8 +411,22 @@ pruning the model relies on. Without the offset the same prior is
 roughly centred (44% of its mass below the target at K = 15), which is
 presumably why it went unnoticed.
 
+Those figures are from the 567-sample table in `MOTET_offset/data`; the
+PCAWG_ALL run's job script is not in the folders available here, so its
+`sparsetune` setting and fitted values are unconfirmed. The mechanism is
+the same whatever they were.
+
+The manuscript does not describe any of this. Drafts 2 to 5 all say only
+that `mu` and `sigma` get "weakly informative priors ... an ARD-style
+construction", and none gives a value or a tuning procedure for `m0`,
+`m1`, `s0`, `s1`, `r0` or `theta`; Table 1 lists `m0` and `m1` as
+"unknown", which reads as inferred rather than fixed. The only numeric
+priors in the Methods are the Dirichlet concentrations. The package
+therefore cannot follow the paper here, because the paper does not say.
+
+The maintainer confirmed the median-1/K default on 2026-12-28.
 `motet_priors(mu = c(shape = 0.1038, scale = 0.0395))` reproduces the
-research run exactly for anyone comparing against it.
+research run on that dataset, for anyone comparing against it.
 
 ### `motet_pruning()`
 
