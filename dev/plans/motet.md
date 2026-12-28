@@ -77,9 +77,13 @@ and the exposures of modality m are `lambda * epsilon[, m]` rather than
 
 Agreed with the maintainer on 2026-12-28:
 
-- **One spec and PR for `motet()` only.** Plots (a process-level
-  `plot_correlation()`, a plot of `epsilon`) and a pkgdown article are
-  later specs, as they were for MOTIVE.
+- **One spec and PR for `motet()`**, plus the small change that lets
+  `plot_correlation()` draw a MOTET model's process correlation (the
+  maintainer asked for it on review: MOTET's correlation is one K × K
+  matrix over processes, so it needs no modality blocks and the
+  restriction that each signature belong to one modality simply does not
+  apply). A plot of `epsilon` and a pkgdown article are later specs, as
+  they were for MOTIVE.
 - **The shared inference code is renamed** `R/motive_inference.R` →
   `R/multimodal_inference_MCMC.R` and generalized, so both fitters use
   one copy of the draws, alignment, chain-selection, R-hat and summary
@@ -98,12 +102,11 @@ Agreed with the maintainer on 2026-12-28:
   below 1.05; `motive()` used the maximum. One badly mixed scalar should
   not disqualify an otherwise healthy chain, so `motive()` adopts it too,
   even though its chain choice may change (NEWS says so).
-- **The `mu` prior is not the research driver's.** With the offset on,
-  tuning degenerates (totals ÷ (c[n] · K) is exactly 1/K for every
-  sample), so the prior is set analytically with median 1/K. With the
-  offset off, it is tuned from totals ÷ K as `motive()` does. The
-  research driver tuned from per-cell counts in both cases, the mismatch
-  `dev/plans/motive.md` already flagged.
+- **The `mu` prior is not the research driver's**; see "What the research
+  run used for `mu`" below for why. With the offset on, tuning
+  degenerates (totals ÷ (c[n] · K) is exactly 1/K for every sample), so
+  the prior is set analytically with median 1/K. With the offset off, it
+  is tuned from totals ÷ K as `motive()` does.
 - **The stick-breaking Stan function is shared** through
   `inst/stan/include/`, so `motive.stan` and `motet.stan` hold one copy.
   `motive.stan` therefore changes; `dev/motive-validation/log-density.R`
@@ -128,7 +131,7 @@ Agreed with the maintainer on 2026-12-28:
 | `R/motive_inference.R` → `R/multimodal_inference_MCMC.R` | renamed and generalized (`git mv`) |
 | `R/motive.R` | `rhat_quantile`, the shared `mu` tuner, chain structure |
 | `R/motet.R` | **new**: `motet()`, `motet_priors()`, `motet_pruning()`, checks, priors, Stan data, pruning, storage |
-| `R/plot_multimodal.R` | `plot_diagnostics()` reads the new `rhat` column |
+| `R/plot_multimodal.R` | `plot_correlation()` draws a process correlation; `plot_diagnostics()` reads the new `rhat` column |
 | `tests/testthat/helper-motet.R` | **new**: simulation fixture |
 | `tests/testthat/test-motet.R` | **new** |
 | `tests/testthat/test-motive.R` | `rhat_quantile` and the `rhat` column |
@@ -387,6 +390,30 @@ favours modality-specific processes), and how `mu` is set when it is
   kept samples' totals summed over all fitted modalities, the same
   least-squares quartile fit `motive()` uses.
 
+#### What the research run used for `mu`
+
+Recorded here because this is the one place the package departs from the
+research code, and because the authors should know. The driver calls
+`gamma.quantile.tuning(vals = as.vector(tcga.dat_combined), is.inverse =
+sparse_tune, ...)`, and the qsub sets `sparsetune=0`, so `is.inverse` is
+`FALSE`: it fits a **Gamma** to the quartiles of the *per-cell* counts,
+which on the offset dataset are 0 / 0 / 1. The fitted shape 0.104 and
+rate 0.0395 are then passed to Stan as
+`inv_gamma_lpdf(mu | m0, m1)` — an **Inverse-Gamma shape and scale**. A
+Gamma is fitted and an Inverse-Gamma is used.
+
+That prior on `mu` has quartiles 1.0 / 51.5 / 40,960. Under the offset
+model `sum_k mu[k]` should be about 1, so `mu[k]` belongs near 1/K; the
+prior leaves only 5.1% of its mass below 1/15 and 1.1% below 1/40, and
+its lower quartile is 15–40 times the target. ARD prunes through prior
+mass near zero, so a prior with almost none there works against the
+pruning the model relies on. Without the offset the same prior is
+roughly centred (44% of its mass below the target at K = 15), which is
+presumably why it went unnoticed.
+
+`motet_priors(mu = c(shape = 0.1038, scale = 0.0395))` reproduces the
+research run exactly for anyone comparing against it.
+
 ### `motet_pruning()`
 
 ```r
@@ -494,15 +521,19 @@ Then:
   `Every process fell below the pruning thresholds in modality '<m>'; its strongest process '<label>' was kept so that the modality is not empty.`
 - If no process survives anywhere, stop:
   `No process passed the pruning rules. Loosen 'pruning' or fit fewer processes.`
-- Surviving labels keep their fitted order and are **not** renumbered:
-  `MP7` stays `MP7`, so a stored model can be read against the fit and
-  against `diagnostics$pruning`.
+- Surviving processes are **renumbered** `MP1`..`MP<k>` in fitted order,
+  so a stored model has no gaps in its labels. `diagnostics$pruning`
+  keeps the fitted index in a `process` column, and `label` there is the
+  stored label (`NA` for a dropped process), so the mapping back to the
+  fit, the saved stanfit and the validation scripts is recoverable.
 
-`.motet_prune()` returns the kept (label, modality) pairs and a
-data.frame `pruning` with one row per (label, modality):
-`label`, `modality`, `epsilon`, `mean_share`, `peak_share`, `peak_count`
-(the exposure at the sample achieving `peak_share`), `kept`, and
-`dropped_process` (TRUE when the whole process went).
+`.motet_prune()` returns the kept (process, modality) pairs, the
+renumbering, and a data.frame `pruning` with one row per (process,
+modality): `process` (the fitted index, 1..K), `label` (the stored label,
+`NA` when the process was dropped), `modality`, `epsilon`, `mean_share`,
+`peak_share`, `peak_count` (the exposure at the sample achieving
+`peak_share`), `kept`, and `dropped_process` (TRUE when the whole process
+went).
 
 #### What `motet()` stores
 
@@ -517,10 +548,45 @@ explicit `signature_map`: one row per kept (label, modality), with
 | `sample_parameters` | `activity` (label × sample), and `coverage` (1 × sample, row name `"coverage"`) when `offset = TRUE` |
 | `credible_intervals` | `correlation`, `mu`, `sigma`, `epsilon`, `activity` |
 | `diagnostics` | `per_chain`, `per_parameter` and `lp_trace` (NUTS), and `pruning` |
-| `fit_settings` | `engine = "stan"`, `algorithm`, `seed`, `chains`, `iter_warmup`, `iter_sampling`, `control`, `priors` (resolved), `pruning` (the thresholds), `chain_selection`, `offset`, `num_processes` (as requested), `kept_processes`, `kept_chains`, `dropped_samples`, `runtime`, `versions` |
+| `fit_settings` | `engine = "stan"`, `algorithm`, `seed`, `chains`, `iter_warmup`, `iter_sampling`, `control`, `priors` (resolved), `pruning` (the thresholds), `chain_selection`, `offset`, `num_processes` (as requested), `kept_processes` (the fitted indices that survived pruning, in stored-label order), `kept_chains`, `dropped_samples`, `runtime`, `versions` |
 | `draws` | with `keep_draws = TRUE`: `chain`, `joint` (`correlation`, `mu`, `sigma`, `epsilon`, `activity`), `modality` (`signatures`, `exposures`), all restricted to the kept labels |
 
 `coverage` has no credible interval: it is data, not a parameter.
+
+## `plot_correlation()` for processes (`R/plot_multimodal.R`)
+
+`plot_correlation()` today requires every signature of the correlation to
+belong to exactly one modality, and lays the matrix out in one block per
+pair of modalities. A MOTET process belongs to several, so the function
+stops. The change is small, because MOTET's correlation is already a
+single K × K matrix over processes.
+
+- Decide the layout from `signature_map(joint)`: when every label sits in
+  exactly one modality, the modality-block layout is used, exactly as
+  now. Otherwise, draw **one block** whose rows and columns are the
+  process labels, with no modality separators and no modality strip.
+- A label of the correlation with **no** row in the map is still an
+  error, with its present message; only "in several" stops being one.
+  Reword it to
+  `plot_correlation() needs every signature of the correlation to belong to at least one modality; model '<id>' has signatures in none: <labels>.`
+- `cluster = TRUE` in the single-block layout clusters the whole matrix
+  (average linkage on `1 - r`, as it does within a block today) and
+  applies that order to both dimensions.
+- `modality` keeps the processes that have a signature in **any** of the
+  named modalities, and the matrix is subset to them. Its check and
+  message do not change. With the block layout its meaning is unchanged.
+- `credible_only`, `text_size` and the marking of entries whose credible
+  interval excludes 0 are untouched.
+- The axis titles say "Process" in the single-block layout and
+  "Signature" in the block layout.
+
+Tests, in `test-plot-multimodal.R`: `.toy_motet()` (which `test 7` of the
+plots spec currently uses to assert the error) now returns a ggplot;
+its data have one row per ordered pair of processes; `modality` subsets
+to the processes of that modality; `cluster = TRUE` reorders both
+dimensions the same way; a model whose correlation has a label in no
+modality still stops. The MOTIVE block layout keeps its existing tests
+unchanged.
 
 ## Validation (`dev/motet-validation/`, not run by `make test`)
 
@@ -590,7 +656,10 @@ strongly correlated pair of processes; then
    guard (the same peak share in a sample with too few mutations does not
    rescue it); a process dropped everywhere; the modality rescue and its
    warning; everything pruned stops; `pruning` has one row per
-   (label, modality) with the expected columns.
+   (process, modality) with the expected columns. Renumbering: when the
+   fitted process 2 of 4 is dropped, the survivors are stored as `MP1`,
+   `MP2`, `MP3`, `pruning$process` still reads 1, 3, 4 and
+   `fit_settings$kept_processes` is `c(1, 3, 4)`.
 9. `motet()` argument errors, one per message in step 1, each raised
    before any Stan call.
 
@@ -636,9 +705,9 @@ On `.simulate_motet()` data, with the file kept under about 90 seconds.
   and where, naming `get_multimodal()`, `other_parameters()`,
   `sample_parameters()`, `credible_intervals()`, `diagnostics()`,
   `fit_settings()` and `posterior_draws()`; that exposures are expected
-  mutation counts; that `plot_correlation()` does not yet take a model
-  whose processes span modalities. `@references`: the MOTET preprint and
-  Pritchard et al. (2000) for the AMLP. `@seealso` `motive()`.
+  mutation counts. `@references`: the MOTET preprint and Pritchard et al.
+  (2000) for the AMLP. `@seealso` `motive()`, `plot_correlation()`.
+  `plot_correlation()`'s own docs gain a sentence on the two layouts.
 - The example follows the standards for novice-facing code — one
   operation per line, a comment per step, no `pkg::`: ADVI on the bundled
   `musica` object with two modalities and `num_processes = 2`,
@@ -650,7 +719,9 @@ On `.simulate_motet()` data, with the file kept under about 90 seconds.
   sub-bullet for `control$rhat_quantile` saying plainly that `motive()`
   now eliminates chains on the 99th percentile of split R-hat rather than
   the maximum, so **its chain choice, and therefore its results, can
-  change**; one for the `rhat` column; one saying no stored result is
+  change**; one for the `rhat` column; one for `plot_correlation()` now
+  taking a model whose processes span modalities, which it draws as a
+  single process-by-process matrix; one saying no stored result is
   altered by the rename or the shared Stan include.
 - `_pkgdown.yml`: the three new functions beside `motive()`; then
   `make site-check`.
@@ -665,8 +736,8 @@ On `.simulate_motet()` data, with the file kept under about 90 seconds.
 
 ## Follow-ups, not in this spec
 
-- `plot_correlation()` for processes that span modalities, and a plot of
-  `epsilon` (the paper's Fig. 3a).
+- A plot of `epsilon`, the modality composition of each process (the
+  paper's Fig. 3a).
 - A pkgdown article on the 100 TCGA lung samples of
   `inst/extdata/tcga_lung_100.txt`, comparing MOTET with MOTIVE.
 - The paper's downsampling of high-burden samples, with the matching
