@@ -1,5 +1,5 @@
 ---
-title: "Benchmarking signaure predictions against a ground truth"
+title: "Benchmarking signature predictions against a ground truth"
 author: "Natasha Gurevich, Joshua Campbell"
 date: "Compiled `r format(Sys.time(), '%B %d, %Y')`"
 output: word_document
