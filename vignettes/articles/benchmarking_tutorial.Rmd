@@ -81,7 +81,7 @@ add_result(predicted_sigs, predicted_exposures, musica, result_name = "result", 
 
 ## If signature discovery has not yet been performed
 
-Alternatively, if signature discovery has not yet been performed, it cane be done via the NMF or LDA algorithms within the musicatk package. Mutation data can be read in and stored in a `musica` object either from a file of variants or from a 
+Alternatively, if signature discovery has not yet been performed, it can be done via the NMF or LDA algorithms within the musicatk package. Mutation data can be read in and stored in a `musica` object either from a file of variants or from a 
 count table using the standard procedure.
 
 In this example, mutation data is stored in a count table, which is used to create a `musica` object. Signature 
