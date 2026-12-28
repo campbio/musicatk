@@ -147,3 +147,42 @@ test_that("model_id must be a single string", {
                  "'model_id' must be a single string")
   }
 })
+
+# model_ids() lists the models stored in a result entry.
+
+test_that("model_ids() returns the models of one modality", {
+  musica <- discover_tiny(musica_sbs96_tiny, "m1")
+  discover_signatures(musica, "SBS96",
+    num_signatures = 2, nstart = 1,
+    model_id = "m2"
+  )
+  expect_equal(model_ids(musica, "result", "SBS96"), c("m1", "m2"))
+  # The result_collection method gives the same answer
+  expect_equal(
+    model_ids(result_list(musica)[["result"]], "SBS96"),
+    c("m1", "m2")
+  )
+})
+
+test_that("model_ids() returns every modality when none is given", {
+  musica <- discover_tiny(musica_sbs96_tiny, "m1")
+  all_models <- model_ids(musica, "result")
+  expect_s3_class(all_models, "data.frame")
+  expect_equal(colnames(all_models), c("modality", "model_id"))
+  expect_equal(all_models$modality, "SBS96")
+  expect_equal(all_models$model_id, "m1")
+  # 'result' defaults to the entry of that name
+  expect_equal(model_ids(musica), all_models)
+})
+
+test_that("model_ids() stops on an unknown result or modality", {
+  musica <- discover_tiny(musica_sbs96_tiny, "m1")
+  expect_error(
+    model_ids(musica, "nope"),
+    "'result' must be the name of one result_list entry"
+  )
+  expect_error(
+    model_ids(musica, "result", "nope"),
+    "'modality' must be the name of one modality"
+  )
+})

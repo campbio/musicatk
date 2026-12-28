@@ -20,6 +20,8 @@ navbar:
         href: articles/tutorial_tcga_cnsl.html
       - text: "Analysis with the user interface"
         href: articles/tutorial_tcga_ui.html
+      - text: "Joint analysis with MOTIVE"
+        href: articles/tutorial_motive.html
     - text: "Reference"
       href: reference/index.html
     - text: "News"
@@ -99,6 +101,7 @@ reference:
   - '`add_result`'
   - '`get_model`'
   - '`get_result_list_entry`'
+  - '`model_ids`'
   - '`get_modality`'
   - '`result_list`'
   - '`hyperparameter`'

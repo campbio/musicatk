@@ -10,7 +10,7 @@
 ^_pkgdown\.yml$
 ^docs$
 ^pkgdown$
-vignettes/articles/GDCdata
+^vignettes/articles$
 ^\.github$
 ^Makefile$
 ^AGENTS\.md$
