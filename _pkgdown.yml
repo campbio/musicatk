@@ -22,6 +22,8 @@ navbar:
         href: articles/tutorial_tcga_ui.html
       - text: "Joint analysis with MOTIVE"
         href: articles/tutorial_motive.html
+      - text: "Benchmarking signature predictions"
+        href: articles/benchmarking_tutorial.html
     - text: "Reference"
       href: reference/index.html
     - text: "News"

@@ -29,7 +29,7 @@ musicatk/
 │                      gitignored (BiocCheck rejects a tracked .claude/)
 ├── .worktreeinclude   copies the generated settings into new worktrees
 ├── .github/
-│   ├── CONTRIBUTING.md  SECURITY.md  PULL_REQUEST_TEMPLATE.md
+│   ├── CONTRIBUTING.md  SECURITY.md  pull_request_template.md
 │   └── workflows/       CI
 ├── dev/               maintainer-facing, not shipped in the package
 │   ├── adr/           architecture decision records (README.md = index)

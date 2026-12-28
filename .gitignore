@@ -25,3 +25,7 @@ src/*.dll
 
 # TCGA data downloaded by the articles when they are knitted
 vignettes/articles/GDCdata/
+# GDCdownload() archive left behind by a failed download, and the manifest
+# it writes on every download
+vignettes/articles/*.tar.gz
+vignettes/articles/MANIFEST.txt

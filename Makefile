@@ -73,11 +73,41 @@ build:  ## Build the source tarball in the repo root
 style:  ## Apply styler to the whole package (people only; not in CI)
 	Rscript -e 'styler::style_pkg()'
 
+# pkgdown turns every top-level .md file into a site page and has no setting
+# to skip one. The agent instruction files aren't documentation, so the site
+# targets move them to a temporary folder while pkgdown runs and put them
+# back when the shell exits, whether the build succeeds, fails or is
+# interrupted (#255). Deleting the pages afterwards would leave them in
+# sitemap.xml and search.json. Use as a prefix: `$(HIDE_AGENT_MDS) <command>`.
+#
+# deploy_to_branch() creates gh-pages when the remote lacks it, and checks
+# the current branch out again afterwards, which brings the hidden files
+# back before the build. NEED_GH_PAGES stops site-deploy until the branch
+# exists.
+AGENT_MDS := AGENTS.md CLAUDE.md GEMINI.md
+HIDE_AGENT_MDS = aside=$$(mktemp -d) && \
+  restore() { \
+    for f in $(AGENT_MDS); do \
+      if [ ! -e "$$aside/$$f" ]; then continue; fi; \
+      if [ -e "$$f" ]; then echo "$$f exists; left the original in $$aside" >&2; \
+      else mv "$$aside/$$f" "$$f"; fi; \
+    done; \
+    rmdir "$$aside" 2>/dev/null || true; \
+  } && \
+  trap restore EXIT && trap 'exit 129' HUP && trap 'exit 130' INT && trap 'exit 143' TERM && \
+  for f in $(AGENT_MDS); do if [ -e "$$f" ]; then mv "$$f" "$$aside/"; fi; done && \
+  echo "Moved the agent instruction files to $$aside until the build ends" &&
+NEED_GH_PAGES = remote=$${PKGDOWN_REMOTE:-campbio} && \
+  if ! git ls-remote --exit-code --heads "$$remote" gh-pages >/dev/null; then \
+    echo "$$remote has no gh-pages branch. Create it before the first deploy: deploy_to_branch() would otherwise check the agent instruction files back out while it creates the branch, and publish them." >&2; \
+    exit 1; \
+  fi &&
+
 site:  ## Full local pkgdown build (people only; slow)
-	Rscript -e 'pkgdown::build_site()'
+	@$(HIDE_AGENT_MDS) Rscript -e 'pkgdown::build_site()'
 
 site-deploy:  ## Build and push the site to gh-pages on campbio (PKGDOWN_REMOTE overrides; people only)
-	Rscript -e 'pkgdown::deploy_to_branch(remote = Sys.getenv("PKGDOWN_REMOTE", "campbio"))'
+	@$(NEED_GH_PAGES) $(HIDE_AGENT_MDS) Rscript -e 'pkgdown::deploy_to_branch(remote = Sys.getenv("PKGDOWN_REMOTE", "campbio"))'
 
 app:  ## Launch the Shiny app for visual verification
 	Rscript -e 'shiny::runApp(system.file("shiny", package = "musicatk"))'
