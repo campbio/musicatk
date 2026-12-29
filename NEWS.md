@@ -1,3 +1,7 @@
+# musicatk 2.7.44 (2026-12-29)
+* `motive_priors()` now reads the names of the two values of `mu` and `sigma`, so they can be given in either order. Before, the names were ignored: `sigma = c(rate = 1, shape = 3)` was silently used as shape 1 and rate 3, and `motive()` was fitted with the wrong prior. **Refit models whose `mu` or `sigma` was named in that order**; `fit_settings()` shows the priors that were used. Unnamed values, values named in the documented order, and the defaults give the same results as before.
+  * Values with any other names, such as `sigma = c(shape = 3, scale = 1)`, now stop with an error.
+
 # musicatk 2.7.43 (2026-12-28)
 * New function `motet()` fits MOTET, a Bayesian model that discovers mutational processes shared by several modalities, such as SBS, DBS and indels. Each process has one activity per sample, a signature in each modality it touches, and a split of its mutations between the modalities. By default activities are modelled relative to each sample's number of mutations (`offset = TRUE`). Processes that contribute too little are dropped after the fit, so more can be requested than expected. The result is a multimodal model, like that of `motive()`. No existing results change.
   * `motet_priors()` sets its priors, and `motet_pruning()` the rule for dropping processes. What was dropped is listed in `diagnostics()$pruning`.

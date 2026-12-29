@@ -22,12 +22,15 @@ the default.}
 \item{mu}{Shape and scale of the inverse-Gamma prior of the mean exposure
 of each signature. \code{NULL} (the default) tunes them from the data.
 Otherwise a list named by modality of two positive numbers,
-\code{c(shape, scale)}; modalities missing from the list are tuned.}
+\code{c(shape, scale)}; modalities missing from the list are tuned. The
+two numbers may be named, in either order, as in
+\code{c(shape = 3, scale = 100)}.}
 
 \item{sigma}{Shape and rate of the Gamma prior of the coefficient of
 variation of each signature's exposures: two positive numbers for every
 modality, or a list named by modality of them. Modalities missing from
-the list get the default. Default \code{c(shape = 3, rate = 3)}.}
+the list get the default. The two numbers may be named, in either order.
+Default \code{c(shape = 3, rate = 3)}.}
 
 \item{lkj}{Shape of the LKJ prior of the correlation of the log
 exposures: one positive number. Values below 1 favour stronger

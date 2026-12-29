@@ -78,9 +78,13 @@ motet_priors <- function(alpha = NULL, mu = NULL,
                          theta = 2) {
   .check_alpha(alpha)
   if (!is.null(mu)) {
-    mu <- .prior_pair(mu, c("shape", "scale"), "'mu' must be NULL or two ")
+    mu <- .prior_pair(
+      mu, c("shape", "scale"),
+      "'mu' must be NULL or two positive numbers (shape, scale)."
+    )
   }
-  sigma <- .prior_pair(sigma, c("shape", "rate"), "'sigma' must be two ")
+  sigma <- .prior_pair(sigma, c("shape", "rate"),
+                       "'sigma' must be two positive numbers (shape, rate).")
   if (!.is_positive_number(lkj)) {
     stop("'lkj' must be one positive number.")
   }
@@ -98,21 +102,6 @@ motet_priors <- function(alpha = NULL, mu = NULL,
   }
   return(list(alpha = alpha, mu = mu, sigma = sigma, lkj = lkj,
               theta = theta))
-}
-
-# 'x', the prior that should be two positive numbers called 'names': given in
-# either order when it is named, and taken in order when it isn't. 'problem'
-# starts the error message, which ends with the names.
-.prior_pair <- function(x, names, problem) {
-  given <- base::names(x)
-  if (!.is_positive_numbers(x, n = 2) ||
-        (!is.null(given) && !setequal(given, names))) {
-    stop(problem, "positive numbers (", paste(names, collapse = ", "), ").")
-  }
-  if (!is.null(given)) {
-    x <- x[names]
-  }
-  return(stats::setNames(as.numeric(x), names))
 }
 
 # The priors of 'priors' (from motet_priors()) for the fitted tables 'counts'
