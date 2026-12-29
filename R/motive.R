@@ -118,39 +118,12 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 .motive_resolve_priors <- function(priors, counts, k) {
   modalities <- names(counts)
   for (arg in c("alpha", "mu", "sigma")) {
-    value <- priors[[arg]]
-    if (is.list(value)) {
-      unknown <- setdiff(names(value), modalities)
-      if (length(unknown) > 0) {
-        stop(
-          "'", arg, "' has entries for modalities that are not fitted: ",
-          .head_items(unknown, end = ".")
-        )
-      }
+    if (is.list(priors[[arg]])) {
+      .stop_on_unfitted(names(priors[[arg]]), arg, modalities)
     }
   }
 
-  alpha <- lapply(modalities, function(modality) {
-    n_motifs <- nrow(counts[[modality]])
-    value <- if (is.list(priors$alpha)) {
-      priors$alpha[[modality]]
-    } else {
-      priors$alpha
-    }
-    if (is.null(value)) {
-      value <- if (startsWith(modality, "SBS")) 0.5 else 0.25
-    }
-    if (length(value) == 1) {
-      return(rep(value, n_motifs))
-    }
-    if (length(value) != n_motifs) {
-      stop(
-        "'alpha' for modality '", modality, "' must have one value or ",
-        n_motifs, " values (one per motif)."
-      )
-    }
-    return(as.numeric(value))
-  })
+  alpha <- .resolve_alpha(priors$alpha, counts)
   mu <- lapply(modalities, function(modality) {
     if (!is.null(priors$mu[[modality]])) {
       return(priors$mu[[modality]])
@@ -173,7 +146,7 @@ motive_priors <- function(alpha = NULL, mu = NULL,
     }
     priors$sigma[[modality]]
   })
-  names(alpha) <- names(mu) <- names(sigma) <- modalities
+  names(mu) <- names(sigma) <- modalities
   return(list(alpha = alpha, mu = mu, sigma = sigma, lkj = priors$lkj))
 }
 
@@ -241,51 +214,37 @@ motive_priors <- function(alpha = NULL, mu = NULL,
   modalities <- names(k)
   labels <- .motive_labels(k)
   n_signatures <- length(labels)
-  columns <- function(name, ...) {
-    index <- expand.grid(..., KEEP.OUT.ATTRS = FALSE)
-    values[, paste0(name, "[", do.call(paste, c(index, sep = ",")), "]"),
-      drop = FALSE
-    ]
-  }
-
-  lambda <- array(columns("lambda", seq_len(n_signatures),
-                          seq_len(n_samples)),
+  lambda <- array(.value_columns(values, "lambda", seq_len(n_signatures),
+                                 seq_len(n_samples)),
                   c(n_draws, n_signatures, n_samples))
-  correlation <- array(columns("correlation", seq_len(n_signatures),
-                               seq_len(n_signatures)),
+  correlation <- array(.value_columns(values, "correlation",
+                                      seq_len(n_signatures),
+                                      seq_len(n_signatures)),
                        c(n_draws, n_signatures, n_signatures),
                        list(NULL, labels, labels))
-  psi <- columns("psi", seq_len(sum(k * lengths(motifs[modalities]))))
+  signature_names <- lapply(k, function(n) paste0("Signature", seq_len(n)))
+  names(signature_names) <- modalities
 
-  signatures <- list()
   exposures <- list()
   joint_start <- 0
-  psi_start <- 0
   for (modality in modalities) {
-    n_motifs <- length(motifs[[modality]])
     n_k <- k[[modality]]
-    signature_names <- paste0("Signature", seq_len(n_k))
-    signatures[[modality]] <- array(
-      psi[, psi_start + seq_len(n_motifs * n_k)],
-      c(n_draws, n_motifs, n_k),
-      list(NULL, motifs[[modality]], signature_names)
-    )
     exposures[[modality]] <- array(
       lambda[, joint_start + seq_len(n_k), , drop = FALSE],
       c(n_draws, n_k, n_samples),
-      list(NULL, signature_names, samples)
+      list(NULL, signature_names[[modality]], samples)
     )
-    psi_start <- psi_start + n_motifs * n_k
     joint_start <- joint_start + n_k
   }
 
-  mu <- columns("mu", seq_len(n_signatures))
-  sigma <- columns("sigma", seq_len(n_signatures))
+  mu <- .value_columns(values, "mu", seq_len(n_signatures))
+  sigma <- .value_columns(values, "sigma", seq_len(n_signatures))
   dimnames(mu) <- dimnames(sigma) <- list(NULL, labels)
   return(list(
     lp = if (has_lp) values[, "lp__"] else rep(NA_real_, n_draws),
     log_lik = values[, "log_lik"],
-    signatures = signatures, exposures = exposures,
+    signatures = .signature_draws(values, motifs, signature_names),
+    exposures = exposures,
     joint = list(correlation = correlation, mu = mu, sigma = sigma),
     square = "correlation"
   ))
@@ -313,103 +272,12 @@ motive_priors <- function(alpha = NULL, mu = NULL,
   ))
 }
 
-# The chains of a fit (NULL for failed ones), NUTS chains aligned within
-# themselves, the first columns of diagnostics$per_chain, and for NUTS the
-# lp__ trace
-.motive_chains <- function(fits, algorithm, k, motifs, samples, control,
-                           chains, iter_warmup, iter_sampling) {
-  if (algorithm == "nuts") {
-    values <- tryCatch(as.array(fits), error = function(e) NULL)
-    if (is.null(values) || length(dim(values)) != 3 || dim(values)[1] == 0) {
-      stop("Sampling failed for every chain; Stan returned no draws. See ",
-           "Stan's messages above.")
-    }
-    # Stan's own chain IDs of the chains that returned draws: a chain that
-    # failed is missing from the fit, and later chains must keep their IDs
-    returned <- as.integer(vapply(fits@stan_args, function(x) x$chain_id,
-                                  numeric(1)))
-    if (length(returned) < chains) {
-      warning(chains - length(returned), " of ", chains, " chains returned ",
-              "no draws.", call. = FALSE)
-    }
-    fit_chains <- lapply(seq_along(returned), function(i) {
-      .motive_chain_from_values(.chain_values(values, i), k, motifs, samples)
-    })
-    fit_chains <- lapply(fit_chains, .align_within_chain,
-                         matcher = .motive_matcher)
-    sampler <- rstan::get_sampler_params(fits, inc_warmup = FALSE)
-    per_chain <- .nuts_per_chain(
-      returned, chains, fit_chains,
-      seconds = unname(rowSums(rstan::get_elapsed_time(fits))),
-      sampler = sampler, max_treedepth = control$max_treedepth,
-      rhat_quantile = control$rhat_quantile
-    )
-    lp_trace <- .nuts_lp_trace(fits, returned, iter_warmup)
-    placed <- vector("list", chains)
-    placed[returned] <- fit_chains
-    fit_chains <- placed
-    return(list(chains = fit_chains, per_chain = per_chain,
-                lp_trace = lp_trace))
-  }
-
-  fit_chains <- vector("list", length(fits))
-  status <- character(length(fits))
-  for (i in seq_along(fits)) {
-    fit <- fits[[i]]$fit
-    if (inherits(fit, "condition")) {
-      status[i] <- conditionMessage(fit)
-      next
-    }
-    values <- tryCatch(as.array(fit), error = function(e) NULL)
-    if (is.null(values) || dim(values)[1] == 0) {
-      status[i] <- "ADVI returned no draws; see Stan's messages."
-      next
-    }
-    values <- .chain_values(values, 1)
-    # Keep the last 'iter_sampling' draws, should rstan also return the
-    # approximation's mean as a first row
-    values <- values[utils::tail(seq_len(nrow(values)), iter_sampling), ,
-                     drop = FALSE]
-    fit_chains[[i]] <- .motive_chain_from_values(values, k, motifs, samples,
-                                                 has_lp = FALSE)
-    status[i] <- "ok"
-  }
-  if (!any(status == "ok")) {
-    stop("No ADVI run returned draws. Stan's message for the first run: ",
-         status[1])
-  }
-  per_chain <- data.frame(
-    chain = seq_along(fits), status = status,
-    seconds = vapply(fits, `[[`, numeric(1), "seconds"),
-    mean_lp = NA_real_,
-    amlp = vapply(fit_chains, function(x) {
-      if (is.null(x)) NA_real_ else .amlp(x$log_lik)
-    }, numeric(1)),
-    rhat = NA_real_, max_rhat = NA_real_, n_divergent = NA_real_,
-    n_max_treedepth = NA_real_,
-    stringsAsFactors = FALSE
-  )
-  return(list(chains = fit_chains, per_chain = per_chain))
-}
-
 # Argument checks ----------------------------------------------------------
 
 # Check motive()'s data arguments and return the number of signatures of
 # each modality, named by modality
 .motive_check_inputs <- function(musica, modality, num_signatures) {
-  if (!methods::is(musica, "musica")) {
-    stop("'musica' must be a musica object.")
-  }
-  table_names <- names(tables(musica))
-  if (!is.character(modality) || length(modality) == 0 ||
-        !.is_unique_strings(modality) || !all(modality %in% table_names)) {
-    stop(
-      "'modality' must be unique names of count tables in the musica ",
-      "object. Tables: ",
-      if (length(table_names) > 0) .head_items(table_names, end = ".") else
-        "none."
-    )
-  }
+  .check_tables(musica, modality)
   k_names <- names(num_signatures)
   k_ok <- is.numeric(num_signatures) && !anyNA(num_signatures) &&
     length(num_signatures) %in% c(1, length(modality)) &&
@@ -430,19 +298,6 @@ motive_priors <- function(alpha = NULL, mu = NULL,
     num_signatures[modality]
   }
   return(stats::setNames(as.integer(k), modality))
-}
-
-# 'priors' checked again with motive_priors(), in case the list was edited
-# by hand
-.motive_check_priors <- function(priors) {
-  if (!is.list(priors) ||
-        !identical(names(priors), c("alpha", "mu", "sigma", "lkj"))) {
-    stop("'priors' must be made with motive_priors().")
-  }
-  tryCatch(do.call(motive_priors, priors), error = function(e) {
-    stop("'priors' must be made with motive_priors(): ", conditionMessage(e),
-         call. = FALSE)
-  })
 }
 
 # motive() -----------------------------------------------------------------
@@ -607,7 +462,7 @@ motive <- function(musica, modality, num_signatures,
     model_id = model_id, control = control, save_fit = save_fit,
     fitter = "motive"
   )
-  priors <- .motive_check_priors(priors)
+  priors <- .check_made_with(priors, "priors", motive_priors, "motive_priors")
   if (is.null(model_id)) {
     model_id <- paste0("motive_", paste(k, collapse = "_"))
   }
@@ -641,9 +496,12 @@ motive <- function(musica, modality, num_signatures,
   }
 
   # Draws, alignment, chain selection, summaries
-  extracted <- .motive_chains(fits, algorithm, k, lapply(counts, rownames),
-                              colnames(counts[[1]]), control, chains,
-                              iter_warmup, iter_sampling)
+  from_values <- function(values, has_lp) {
+    .motive_chain_from_values(values, k, lapply(counts, rownames),
+                              colnames(counts[[1]]), has_lp)
+  }
+  extracted <- .fit_chains(fits, algorithm, from_values, .motive_matcher,
+                           control, chains, iter_warmup, iter_sampling)
   lp_trace <- extracted$lp_trace
   # The draws of every chain are no longer needed: free them, as they can
   # take hundreds of MB
