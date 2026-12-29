@@ -132,16 +132,144 @@ test_that("signatures are clustered within each modality", {
   expect_identical(nrow(p$data), 25L)
 })
 
+test_that("plot_correlation() draws one block of processes", {
+  data(musica)
+  # MP1 to MP3 in SBS96 and TOYA; TOYB has no MP3
+  m <- .toy_motet(musica)
+  processes <- paste0("MP", 1:3)
+  p <- plot_correlation(m, "motet_toy")
+  expect_s3_class(p, "ggplot")
+  expect_identical(nrow(p$data), 9L)
+  expect_identical(nrow(unique(p$data[, c("row", "column")])), 9L)
+  expect_identical(levels(p$data$column), processes)
+  expect_identical(levels(p$data$row), rev(processes))
+  expect_identical(p$labels$x, "Process")
+  expect_identical(p$labels$y, "Process")
+  expect_identical(p$scales$get_scales("fill")$name,
+                   "Correlation\n(log activities)")
+  # One panel, with no strip
+  built <- ggplot2::ggplot_build(p)
+  expect_identical(nrow(built$layout$layout), 1L)
+  expect_s3_class(p$facet, "FacetNull")
+
+  # The processes of any of the modalities asked for
+  p <- plot_correlation(m, "motet_toy", modality = "TOYB")
+  expect_identical(levels(p$data$column), c("MP1", "MP2"))
+  expect_identical(nrow(p$data), 4L)
+  p <- plot_correlation(m, "motet_toy", modality = c("TOYB", "SBS96"))
+  expect_identical(levels(p$data$column), processes)
+  # One modality has each process once, but it is still a process model
+  p <- plot_correlation(m, "motet_toy", modality = "SBS96")
+  expect_identical(p$labels$x, "Process")
+  expect_error(plot_correlation(m, "motet_toy", modality = "NOPE"),
+    regexp = "'modality' must be one or more of the model's modalities"
+  )
+
+  # A process renamed in one modality keeps its label
+  m <- name_signatures(m, "motet_toy", c("Smoking", "MP2", "MP3"),
+                       modality = "SBS96")
+  p <- plot_correlation(m, "motet_toy")
+  built <- ggplot2::ggplot_build(p)
+  expect_identical(built$layout$panel_scales_x[[1]]$get_labels(), processes)
+})
+
+test_that("processes pruned to one modality each are still processes", {
+  data(musica)
+  # Every process is kept in one modality, as strict pruning can leave them,
+  # so the signature map alone looks like a model of one modality each
+  m <- .toy_motet(musica)
+  joint <- get_multimodal(m, "result", "motet_toy")
+  modalities <- modality(joint)
+  # TOYB has no MP3 in the toy model, so it takes MP1
+  one_each <- data.frame(
+    label = c("MP3", "MP2", "MP1"), modality = modalities,
+    signature = c("MP3", "MP2", "MP1"), stringsAsFactors = FALSE
+  )
+  m <- add_multimodal_result(m, "result", "one_each",
+    method = "motet",
+    signatures = lapply(stats::setNames(nm = modalities), function(x) {
+      label <- one_each$label[one_each$modality == x]
+      signatures(m, "result", x, "motet_toy")[, label, drop = FALSE]
+    }),
+    exposures = lapply(stats::setNames(nm = modalities), function(x) {
+      label <- one_each$label[one_each$modality == x]
+      exposures(m, "result", x, "motet_toy")[label, , drop = FALSE]
+    }),
+    signature_map = one_each,
+    other_parameters = list(
+      correlation = other_parameters(joint, "correlation"),
+      epsilon = other_parameters(joint, "epsilon")
+    )
+  )
+  p <- plot_correlation(m, "one_each")
+  expect_identical(p$labels$x, "Process")
+  expect_s3_class(p$facet, "FacetNull")
+  expect_identical(p$scales$get_scales("fill")$name,
+                   "Correlation\n(log activities)")
+  # Without a modality split there is nothing to tell the layouts apart, and
+  # the model is drawn in blocks, as a model of one modality each
+  without <- add_multimodal_result(m, "result", "no_epsilon",
+    method = "example",
+    signatures = lapply(stats::setNames(nm = modalities), function(x) {
+      signatures(m, "result", x, "one_each")
+    }),
+    exposures = lapply(stats::setNames(nm = modalities), function(x) {
+      exposures(m, "result", x, "one_each")
+    }),
+    signature_map = one_each,
+    other_parameters = list(
+      correlation = other_parameters(joint, "correlation")
+    )
+  )
+  expect_identical(plot_correlation(without, "no_epsilon")$labels$x, NULL)
+})
+
+test_that("plot_correlation() clusters and marks processes", {
+  data(musica)
+  m <- .toy_motet(musica)
+  joint <- get_multimodal(m, "result", "motet_toy")
+  processes <- paste0("MP", 1:3)
+  # MP1 and MP3 belong together
+  correlation <- diag(3)
+  dimnames(correlation) <- list(processes, processes)
+  correlation["MP1", "MP3"] <- correlation["MP3", "MP1"] <- 0.9
+  modalities <- modality(joint)
+  m <- add_multimodal_result(m, "result", "clustered",
+    method = "motet",
+    signatures = lapply(stats::setNames(nm = modalities), function(x) {
+      signatures(m, "result", x, "motet_toy")
+    }),
+    exposures = lapply(stats::setNames(nm = modalities), function(x) {
+      exposures(m, "result", x, "motet_toy")
+    }),
+    signature_map = signature_map(joint),
+    other_parameters = list(correlation = correlation),
+    credible_intervals = list(correlation = list(
+      lower = correlation - 0.1, upper = correlation + 0.1,
+      probs = c(0.025, 0.975)
+    ))
+  )
+  p <- plot_correlation(m, "clustered", cluster = TRUE)
+  order <- levels(p$data$column)
+  expect_setequal(order, processes)
+  expect_identical(abs(diff(match(c("MP1", "MP3"), order))), 1L)
+  # Both dimensions take the same order
+  expect_identical(levels(p$data$row), rev(order))
+  # Fewer than 3 processes keep their order
+  p <- plot_correlation(m, "clustered", cluster = TRUE, modality = "TOYB")
+  expect_identical(levels(p$data$column), c("MP1", "MP2"))
+
+  marked <- .layer_data_of(plot_correlation(m, "clustered"), "GeomPoint")
+  expect_setequal(paste(marked$row, marked$column), c("MP1 MP3", "MP3 MP1"))
+  p <- plot_correlation(m, "clustered", credible_only = TRUE)
+  expect_identical(sum(is.na(p$data$value)), 4L)
+})
+
 test_that("plot_correlation() checks its input", {
   data(musica)
   m <- .toy_motive(musica)
   expect_error(plot_correlation(m, "nothing"),
     regexp = "The multimodal model 'nothing' was not found"
-  )
-  m <- .toy_motet(m)
-  expect_error(plot_correlation(m, "motet_toy"),
-    regexp = paste0("needs each signature of the correlation to belong to ",
-                    "one modality.*MP1")
   )
   labels <- c("A:S1", "A:S2")
   map <- data.frame(label = labels, modality = "A", signature = c("S1", "S2"))
@@ -152,7 +280,9 @@ test_that("plot_correlation() checks its input", {
   extra <- diag(3)
   dimnames(extra) <- list(c(labels, "B:S1"), c(labels, "B:S1"))
   expect_error(musicatk:::.check_correlation_map(extra, map, "toy"),
-    regexp = "in no modality or in several: B:S1"
+    regexp = paste("needs every signature of the correlation to belong to at",
+                   "least one modality; model 'toy' has signatures in none:",
+                   "B:S1.")
   )
   m <- add_multimodal_result(m, "result", "no_correlation",
     method = "example",
@@ -285,6 +415,12 @@ test_that("plot_diagnostics() shows R-hat and ESS by parameter group", {
   expect_no_error(ggplot2::ggplot_build(p))
   groups <- musicatk:::.parameter_groups(c("zeta[1]", "mu[a]", "alpha"))
   expect_identical(levels(groups), c("mu", "alpha", "zeta"))
+  # MOTET's groups keep the order they are stored in
+  groups <- musicatk:::.parameter_groups(c(
+    "epsilon[MP1,A]", "activity[MP1,s1]", "signatures[A:MP1,a1]", "mu[MP1]"
+  ))
+  expect_identical(levels(groups), c("signatures", "activity", "mu",
+                                     "epsilon"))
 })
 
 test_that("plot_diagnostics() checks its input", {

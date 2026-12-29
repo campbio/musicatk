@@ -40,11 +40,15 @@ visualization. A Shiny GUI in `inst/shiny` exposes the same workflow.
 - `R/benchmarking.R`: benchmarking framework
 - `R/motive.R`: `motive()`, the MOTIVE model fitted jointly across modalities
   with Stan (ADR 0007); results are multimodal models (ADR 0006, 0008)
+- `R/motet.R`: `motet()`, the MOTET model of processes shared by several
+  modalities, with its priors (`motet_priors()`) and the rule that drops
+  unused processes (`motet_pruning()`)
 - `R/multimodal_inference_MCMC.R`: the inference code shared by the
   multimodal Stan models: checking settings, running Stan, alignment, chain
   selection, summaries and diagnostics. Its header describes the layout of a
   chain, and the matcher function each model supplies.
-- `inst/stan/motive.stan`: the MOTIVE Stan model
+- `inst/stan/motive.stan`, `inst/stan/motet.stan`: the MOTIVE and MOTET Stan
+  models
 - `inst/stan/include/`: Stan code shared by the models, included with
   `#include /include/<file>.stan`
 - `inst/shiny/`: Shiny app, `app.R` plus paired `ui_*.R` / `server_*.R` per
@@ -58,9 +62,10 @@ visualization. A Shiny GUI in `inst/shiny` exposes the same workflow.
   `.Rmd.orig`, never the `.Rmd`; each source's header gives the knit
   command. `tutorial_motive` is one of these.
 - `dev/agent-log.md`: findings awaiting triage into GitHub issues
-- `dev/motive-validation/`: scripts (and their recorded output) checking
-  `motive.stan` against the research model; not run by `make test`
-- Compiled code: the Stan model only (ADR 0007). rstantools generates
+- `dev/motive-validation/`, `dev/motet-validation/`: scripts (and their
+  recorded output) checking `motive.stan` and `motet.stan` against the
+  research models; not run by `make test`
+- Compiled code: the Stan models only (ADR 0007). rstantools generates
   `src/`, `R/stanmodels.R` and `configure` from `inst/stan/*.stan`; they
   are committed and never hand-edited. After changing a `.stan` file, run
   `Rscript -e 'rstantools::rstan_config()'` to regenerate them.
@@ -142,8 +147,8 @@ line), and `dev/claude-settings.json` adds deny rules for them too.
 - renv is local-only: `renv/`, `renv.lock` and `.Rprofile` are gitignored,
   so there is no shared lockfile to restore. A fresh worktree uses whatever
   R library the developer's setup provides.
-- Building needs a C++17 toolchain and about 3 GB of memory for the Stan
-  model (about 20 s on a recent Mac). `load_all()`, `make docs` and
+- Building needs a C++17 toolchain and about 3 GB of memory for each Stan
+  model (about 20 s each on a recent Mac). `load_all()`, `make docs` and
   `make test` compile `src/` on first use, and again when it changes.
 - `load_all()` (and so `make test` and `make test-one`) compiles at `-O0`,
   where Stan runs about 20 times slower and the `motive()` tests take

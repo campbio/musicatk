@@ -49,6 +49,19 @@
     .is_unique_strings(names(x))
 }
 
+# Stop unless 'alpha', a Dirichlet concentration, is NULL, one positive number
+# or a list named by modality of positive numbers
+.check_alpha <- function(alpha) {
+  if (!(is.null(alpha) || .is_positive_number(alpha) ||
+          (.is_named_list(alpha) &&
+             all(vapply(alpha, .is_positive_numbers, logical(1)))))) {
+    stop(
+      "'alpha' must be NULL, one positive number, or a list named by ",
+      "modality of positive numbers."
+    )
+  }
+}
+
 # TRUE when 'x' is one whole number of at least 1
 .is_count <- function(x) {
   is.numeric(x) && length(x) == 1 && !is.na(x) && x >= 1 && x == round(x)
@@ -149,6 +162,36 @@
   return(.check_control(control, fitter))
 }
 
+# Check that 'modality' names count tables of 'musica'
+.check_tables <- function(musica, modality) {
+  if (!methods::is(musica, "musica")) {
+    stop("'musica' must be a musica object.")
+  }
+  table_names <- names(tables(musica))
+  if (!is.character(modality) || length(modality) == 0 ||
+        !.is_unique_strings(modality) || !all(modality %in% table_names)) {
+    stop(
+      "'modality' must be unique names of count tables in the musica ",
+      "object. Tables: ",
+      if (length(table_names) > 0) .head_items(table_names, end = ".") else
+        "none."
+    )
+  }
+}
+
+# The settings 'value' of the argument 'arg', checked again with 'maker', the
+# exported function called 'maker_name' that makes them, in case the list was
+# edited by hand
+.check_made_with <- function(value, arg, maker, maker_name) {
+  if (!is.list(value) || !identical(names(value), names(formals(maker)))) {
+    stop("'", arg, "' must be made with ", maker_name, "().")
+  }
+  tryCatch(do.call(maker, value), error = function(e) {
+    stop("'", arg, "' must be made with ", maker_name, "(): ",
+         conditionMessage(e), call. = FALSE)
+  })
+}
+
 # Data and priors ----------------------------------------------------------
 
 # Check that every table of 'tables' (motifs x samples, named by modality)
@@ -199,6 +242,44 @@
   }
   tables <- lapply(tables, function(table) table[, keep, drop = FALSE])
   return(list(counts = tables, dropped = dropped))
+}
+
+# Stop when 'names', those of the entries of the prior 'arg', aren't all
+# fitted modalities
+.stop_on_unfitted <- function(names, arg, modalities) {
+  unknown <- setdiff(names, modalities)
+  if (length(unknown) > 0) {
+    stop(
+      "'", arg, "' has entries for modalities that are not fitted: ",
+      .head_items(unknown, end = ".")
+    )
+  }
+}
+
+# The Dirichlet concentration of the signatures, one value per motif, in a
+# list named by modality. 'alpha' is NULL, one number, or a list named by
+# modality; 'counts' is a list of motifs x samples tables named by modality.
+.resolve_alpha <- function(alpha, counts) {
+  modalities <- names(counts)
+  resolved <- lapply(modalities, function(modality) {
+    n_motifs <- nrow(counts[[modality]])
+    value <- if (is.list(alpha)) alpha[[modality]] else alpha
+    if (is.null(value)) {
+      value <- if (startsWith(modality, "SBS")) 0.5 else 0.25
+    }
+    if (length(value) == 1) {
+      return(rep(value, n_motifs))
+    }
+    if (length(value) != n_motifs) {
+      stop(
+        "'alpha' for modality '", modality, "' must have one value or ",
+        n_motifs, " values (one per motif)."
+      )
+    }
+    return(as.numeric(value))
+  })
+  names(resolved) <- modalities
+  return(resolved)
 }
 
 # Shape and scale of an inverse-Gamma prior for the mean exposure 'mu' of a
@@ -283,10 +364,44 @@
   })
 }
 
+# Save Stan's output, from .stan_run(), to 'file': the stanfit for NUTS, or a
+# list of each ADVI run's stanfit or error
+.save_fits <- function(fits, algorithm, file) {
+  saveRDS(if (algorithm == "nuts") fits else lapply(fits, `[[`, "fit"), file)
+}
+
 # A draws x quantities matrix from an iterations x chains x quantities array
 .chain_values <- function(values, chain) {
   matrix(values[, chain, , drop = FALSE], nrow = dim(values)[1],
          dimnames = list(NULL, dimnames(values)[[3]]))
+}
+
+# The columns name[i,j,...] of 'values', a draws x quantities matrix with
+# rstan's column names, for the indices given, the first fastest
+.value_columns <- function(values, name, ...) {
+  index <- expand.grid(..., KEEP.OUT.ATTRS = FALSE)
+  values[, paste0(name, "[", do.call(paste, c(index, sep = ",")), "]"),
+    drop = FALSE
+  ]
+}
+
+# The signatures of a chain from the columns psi[q] of 'values', which hold
+# each signature's motifs in turn, modality by modality. 'motifs' and 'names',
+# the signature names, are lists named by modality.
+.signature_draws <- function(values, motifs, names) {
+  modalities <- names(names)
+  sizes <- lengths(motifs[modalities]) * lengths(names)
+  psi <- .value_columns(values, "psi", seq_len(sum(sizes)))
+  first <- cumsum(sizes) - sizes
+  signatures <- lapply(modalities, function(modality) {
+    array(
+      psi[, first[[modality]] + seq_len(sizes[[modality]])],
+      c(nrow(values), length(motifs[[modality]]), length(names[[modality]])),
+      list(NULL, motifs[[modality]], names[[modality]])
+    )
+  })
+  names(signatures) <- modalities
+  return(signatures)
 }
 
 # The first columns of diagnostics$per_chain for NUTS: one row per chain
@@ -433,6 +548,84 @@
     }
   }
   return(chain)
+}
+
+# The chains of a fit (NULL for failed ones), NUTS chains aligned within
+# themselves with 'matcher', the first columns of diagnostics$per_chain, and
+# for NUTS the lp__ trace. 'from_values' is a function(values, has_lp) that
+# makes a chain from the draws x quantities matrix of one chain or ADVI run.
+.fit_chains <- function(fits, algorithm, from_values, matcher, control,
+                        chains, iter_warmup, iter_sampling) {
+  if (algorithm == "nuts") {
+    values <- tryCatch(as.array(fits), error = function(e) NULL)
+    if (is.null(values) || length(dim(values)) != 3 || dim(values)[1] == 0) {
+      stop("Sampling failed for every chain; Stan returned no draws. See ",
+           "Stan's messages above.")
+    }
+    # Stan's own chain IDs of the chains that returned draws: a chain that
+    # failed is missing from the fit, and later chains must keep their IDs
+    returned <- as.integer(vapply(fits@stan_args, function(x) x$chain_id,
+                                  numeric(1)))
+    if (length(returned) < chains) {
+      warning(chains - length(returned), " of ", chains, " chains returned ",
+              "no draws.", call. = FALSE)
+    }
+    fit_chains <- lapply(seq_along(returned), function(i) {
+      from_values(.chain_values(values, i), has_lp = TRUE)
+    })
+    fit_chains <- lapply(fit_chains, .align_within_chain, matcher = matcher)
+    sampler <- rstan::get_sampler_params(fits, inc_warmup = FALSE)
+    per_chain <- .nuts_per_chain(
+      returned, chains, fit_chains,
+      seconds = unname(rowSums(rstan::get_elapsed_time(fits))),
+      sampler = sampler, max_treedepth = control$max_treedepth,
+      rhat_quantile = control$rhat_quantile
+    )
+    lp_trace <- .nuts_lp_trace(fits, returned, iter_warmup)
+    placed <- vector("list", chains)
+    placed[returned] <- fit_chains
+    fit_chains <- placed
+    return(list(chains = fit_chains, per_chain = per_chain,
+                lp_trace = lp_trace))
+  }
+
+  fit_chains <- vector("list", length(fits))
+  status <- character(length(fits))
+  for (i in seq_along(fits)) {
+    fit <- fits[[i]]$fit
+    if (inherits(fit, "condition")) {
+      status[i] <- conditionMessage(fit)
+      next
+    }
+    values <- tryCatch(as.array(fit), error = function(e) NULL)
+    if (is.null(values) || dim(values)[1] == 0) {
+      status[i] <- "ADVI returned no draws; see Stan's messages."
+      next
+    }
+    values <- .chain_values(values, 1)
+    # Keep the last 'iter_sampling' draws, should rstan also return the
+    # approximation's mean as a first row
+    values <- values[utils::tail(seq_len(nrow(values)), iter_sampling), ,
+                     drop = FALSE]
+    fit_chains[[i]] <- from_values(values, has_lp = FALSE)
+    status[i] <- "ok"
+  }
+  if (!any(status == "ok")) {
+    stop("No ADVI run returned draws. Stan's message for the first run: ",
+         status[1])
+  }
+  per_chain <- data.frame(
+    chain = seq_along(fits), status = status,
+    seconds = vapply(fits, `[[`, numeric(1), "seconds"),
+    mean_lp = NA_real_,
+    amlp = vapply(fit_chains, function(x) {
+      if (is.null(x)) NA_real_ else .amlp(x$log_lik)
+    }, numeric(1)),
+    rhat = NA_real_, max_rhat = NA_real_, n_divergent = NA_real_,
+    n_max_treedepth = NA_real_,
+    stringsAsFactors = FALSE
+  )
+  return(list(chains = fit_chains, per_chain = per_chain))
 }
 
 # Selection ----------------------------------------------------------------

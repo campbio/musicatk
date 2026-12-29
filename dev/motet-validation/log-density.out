@@ -1,0 +1,22 @@
+MOTET log-density validation, 2026-12-28 
+musicatk 2.7.43 | rstan 2.32.7 | StanHeaders 2.39.1 
+
+Log densities without the density of Z, which is mapped so that both
+models have the same activities. 'difference' is their relative
+difference; 'unmapped_difference' is that of the full log densities at
+the same parameter values, where the two models differ.
+
+ offset point     motet  research  difference unmapped_difference jacobian_error
+   TRUE     1  -795.775  -795.775 0.00000e+00          0.07054291    5.68434e-14
+   TRUE     2  -872.432  -872.432 6.51552e-16          0.02920103    7.10543e-14
+   TRUE     3  -887.580  -887.580 3.84259e-16          0.02452459    1.13687e-13
+   TRUE     4  -999.599  -999.599 0.00000e+00          0.13690147    2.84217e-14
+   TRUE     5  -881.772  -881.772 5.15720e-16          0.06393594    1.42109e-13
+  FALSE     1 -1745.569 -1745.569 1.30258e-16          0.04789109    1.13687e-13
+  FALSE     2  -871.730  -871.730 1.30415e-16          0.00736479    0.00000e+00
+  FALSE     3 -1481.081 -1481.081 0.00000e+00          0.06529794    1.42109e-13
+  FALSE     4 -1268.574 -1268.574 0.00000e+00          0.16090934    2.84217e-14
+  FALSE     5 -1518.032 -1518.032 0.00000e+00          0.12451852    1.56319e-13
+
+Everything but the covariance of the log activities agrees: TRUE 
+The models differ at the same parameter values: TRUE 

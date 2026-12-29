@@ -36,9 +36,9 @@ A ggplot object.
 }
 \description{
 Plots the diagnostics stored with a model fitted jointly on
-several modalities, such as one from \code{\link{motive}}: a summary of
-each chain, the log posterior trace of each chain, or R-hat and
-effective sample size by parameter group.
+several modalities, such as one from \code{\link{motive}} or
+\code{\link{motet}}: a summary of each chain, the log posterior trace of
+each chain, or R-hat and effective sample size by parameter group.
 }
 \details{
 Each \code{type} draws one plot from
@@ -55,11 +55,13 @@ Each \code{type} draws one plot from
   \item \code{"trace"}: the log posterior (\code{lp__}) at each
   iteration of each chain, with kept chains drawn thicker. Chains that
   stay apart have settled in different modes. Needs a NUTS fit from
-  \code{\link{motive}} in musicatk 2.7.40 or later.
+  \code{\link{motive}} in musicatk 2.7.40 or later, or from
+  \code{\link{motet}}.
   \item \code{"parameters"}: split R-hat and bulk and tail effective
   sample sizes of the kept draws, as a boxplot for each group of
-  parameters (signatures, exposures, \code{mu}, \code{sigma},
-  correlation). Needs a NUTS fit.
+  parameters (signatures, exposures or activities, \code{mu},
+  \code{sigma}, correlation and, for \code{\link{motet}},
+  \code{epsilon}). Needs a NUTS fit.
 }
 }
 \examples{
@@ -79,6 +81,7 @@ plot_diagnostics(musica, "motive_2", type = "parameters")
 }
 }
 \seealso{
-\code{\link{motive}}, \code{\link{diagnostics}},
-\code{\link{get_multimodal}}, \code{\link{plot_correlation}}
+\code{\link{motive}}, \code{\link{motet}},
+\code{\link{diagnostics}}, \code{\link{get_multimodal}},
+\code{\link{plot_correlation}}
 }

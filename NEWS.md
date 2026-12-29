@@ -1,3 +1,8 @@
+# musicatk 2.7.43 (2026-12-28)
+* New function `motet()` fits MOTET, a Bayesian model that discovers mutational processes shared by several modalities, such as SBS, DBS and indels. Each process has one activity per sample, a signature in each modality it touches, and a split of its mutations between the modalities. By default activities are modelled relative to each sample's number of mutations (`offset = TRUE`). Processes that contribute too little are dropped after the fit, so more can be requested than expected. The result is a multimodal model, like that of `motive()`. No existing results change.
+  * `motet_priors()` sets its priors, and `motet_pruning()` the rule for dropping processes. What was dropped is listed in `diagnostics()$pruning`.
+  * `plot_correlation()` now also takes models whose processes have signatures in several modalities, such as those from `motet()`, and draws them as a single process-by-process matrix.
+
 # musicatk 2.7.42 (2026-12-28)
 * `motive()` now leaves out NUTS chains on the 99th percentile of their split R-hats instead of the largest one, so **the chain it keeps, and its results, can change**. A chain is no longer rejected for a few slowly mixing parameters among thousands. `control = list(rhat_quantile = 1)` restores the old rule. Models already stored are not altered.
   * `diagnostics()$per_chain` gains the column `rhat`, the percentile used; `max_rhat` is still the largest. `plot_diagnostics()` plots `rhat`, or `max_rhat` for models stored before this version.

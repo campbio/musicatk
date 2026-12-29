@@ -936,3 +936,31 @@ The research code for MOTIVE (outside this repository,
 `source/cosine_similarity.R:156`) builds the correlation from its Cholesky
 factor with `crossprod(L)` (LᵀL); it should be `tcrossprod(L)` (L Lᵀ). Only
 its variational-inference comparisons use it. To pass to the authors.
+
+## 2026-12-28 — motet() work
+
+Found while building `motet()`; not fixed there, as they are outside that
+spec.
+
+`motive_priors()` (`R/motive.R`) takes the two values of `mu` and `sigma`
+by position and then names them, so
+`motive_priors(sigma = c(rate = 1, shape = 3))` silently returns
+`c(shape = 1, rate = 3)` and the model is fitted with the wrong prior.
+The same flaw was fixed in `motet_priors()` with `.prior_pair()`
+(`R/motet.R`), which accepts the two names in either order and stops on
+any other name; `motive_priors()` could use it. A fix changes what
+`motive()` does for such calls, so it belongs in its own PR with a
+regression test.
+
+`motet()` selects its chains before pruning, as its spec says, so the
+signatures and activities of processes that the fit doesn't support count
+towards each chain's split R-hat (`control$rhat_quantile`, the 99th
+percentile) and towards whether two chains agree. The agreement score is
+already weighted by activity and by `epsilon` (`.motet_matcher()`), but
+the per-chain R-hat is not. With a generously overcomplete
+`num_processes`, unused processes can be more than 1% of the quantities
+and mix slowly, so every chain can exceed `rhat_threshold`; the threshold
+is then relaxed to the smallest, which usually leaves one survivor and
+makes `chain_selection = "pool"` keep one chain. Worth measuring on real
+data before changing the rule, as the remedy (weighting the R-hat, or
+pruning before selection) also changes what the diagnostics mean.
