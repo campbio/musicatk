@@ -250,7 +250,8 @@ plot_correlation <- function(musica, model_id, result_name = "result",
     ggplot2::scale_fill_gradient2(
       low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0,
       limits = c(-1, 1), na.value = "grey85",
-      name = "Correlation\n(log exposures)"
+      name = paste0("Correlation\n(log ",
+                    if (in_blocks) "exposures" else "activities", ")")
     ) +
     ggplot2::scale_x_discrete(labels = signature_name) +
     ggplot2::scale_y_discrete(labels = signature_name) +

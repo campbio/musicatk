@@ -145,6 +145,8 @@ test_that("plot_correlation() draws one block of processes", {
   expect_identical(levels(p$data$row), rev(processes))
   expect_identical(p$labels$x, "Process")
   expect_identical(p$labels$y, "Process")
+  expect_identical(p$scales$get_scales("fill")$name,
+                   "Correlation\n(log activities)")
   # One panel, with no strip
   built <- ggplot2::ggplot_build(p)
   expect_identical(nrow(built$layout$layout), 1L)
