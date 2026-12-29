@@ -77,12 +77,10 @@ motet_priors <- function(alpha = NULL, mu = NULL,
                          sigma = c(shape = 3, rate = 3), lkj = 0.5,
                          theta = 2) {
   .check_alpha(alpha)
-  if (!is.null(mu) && !.is_positive_numbers(mu, n = 2)) {
-    stop("'mu' must be NULL or two positive numbers (shape, scale).")
+  if (!is.null(mu)) {
+    mu <- .prior_pair(mu, c("shape", "scale"), "'mu' must be NULL or two ")
   }
-  if (!.is_positive_numbers(sigma, n = 2)) {
-    stop("'sigma' must be two positive numbers (shape, rate).")
-  }
+  sigma <- .prior_pair(sigma, c("shape", "rate"), "'sigma' must be two ")
   if (!.is_positive_number(lkj)) {
     stop("'lkj' must be one positive number.")
   }
@@ -98,12 +96,23 @@ motet_priors <- function(alpha = NULL, mu = NULL,
       "modality."
     )
   }
-  if (!is.null(mu)) {
-    mu <- c(shape = mu[[1]], scale = mu[[2]])
-  }
-  sigma <- c(shape = sigma[[1]], rate = sigma[[2]])
   return(list(alpha = alpha, mu = mu, sigma = sigma, lkj = lkj,
               theta = theta))
+}
+
+# 'x', the prior that should be two positive numbers called 'names': given in
+# either order when it is named, and taken in order when it isn't. 'problem'
+# starts the error message, which ends with the names.
+.prior_pair <- function(x, names, problem) {
+  given <- base::names(x)
+  if (!.is_positive_numbers(x, n = 2) ||
+        (!is.null(given) && !setequal(given, names))) {
+    stop(problem, "positive numbers (", paste(names, collapse = ", "), ").")
+  }
+  if (!is.null(given)) {
+    x <- x[names]
+  }
+  return(stats::setNames(as.numeric(x), names))
 }
 
 # The priors of 'priors' (from motet_priors()) for the fitted tables 'counts'
@@ -330,9 +339,11 @@ motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
   contribution <- data.frame(mean_share = rowMeans(share),
                              peak_share = eligible[at_peak],
                              peak_count = peak_count, row.names = NULL)
-  contribution$kept <-
-    contribution$mean_share >= pruning$min_contribution |
+  # A peak counts only in a sample with enough mutations of the process
+  has_peak <- !is.na(contribution$peak_count) &
     contribution$peak_share >= pruning$peak_contribution
+  contribution$kept <-
+    contribution$mean_share >= pruning$min_contribution | has_peak
   return(contribution)
 }
 

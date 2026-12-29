@@ -18,14 +18,21 @@ test_that("motet_priors() has the documented defaults and checks input", {
       "modality of positive numbers."
     ))
   }
-  for (bad in list(1, c(1, 0), c(1, 2, 3), list(A = c(1, 2)))) {
+  for (bad in list(1, c(1, 0), c(1, 2, 3), list(A = c(1, 2)),
+                   c(shape = 1, nope = 2))) {
     expect_error(motet_priors(mu = bad), regexp =
                    "'mu' must be NULL or two positive numbers \\(shape, scale")
   }
-  for (bad in list(NULL, 1, c(1, -1), list(A = c(1, 2)))) {
+  for (bad in list(NULL, 1, c(1, -1), list(A = c(1, 2)),
+                   c(shape = 1, scale = 2))) {
     expect_error(motet_priors(sigma = bad), regexp =
                    "'sigma' must be two positive numbers \\(shape, rate\\)")
   }
+  # Named values may be given in either order
+  expect_identical(motet_priors(mu = c(scale = 0.1, shape = 2))$mu,
+                   c(shape = 2, scale = 0.1))
+  expect_identical(motet_priors(sigma = c(rate = 1, shape = 3))$sigma,
+                   c(shape = 3, rate = 1))
   for (bad in list(NULL, 0, c(1, 1), "a")) {
     expect_error(motet_priors(lkj = bad),
                  regexp = "'lkj' must be one positive number")
@@ -352,6 +359,13 @@ test_that("a process is kept by its mean or by its peak contribution", {
     unname(.prune(few, min_contribution = 0.03, min_count = 5)$kept[, "A"]),
     c(TRUE, FALSE, TRUE, FALSE)
   )
+  # A peak threshold of 0 still needs a sample with enough mutations: only
+  # the process that passes on its mean share is kept
+  expect_identical(
+    unname(.prune(few, min_contribution = 0.03, peak_contribution = 0,
+                  min_count = 1e6)$kept[, "A"]),
+    c(TRUE, FALSE, FALSE, FALSE)
+  )
 })
 
 test_that("pruning is recorded for every process and modality", {
@@ -458,6 +472,49 @@ test_that(".motet_restrict() drops and relabels processes everywhere", {
   one <- musicatk:::.motet_restrict(chain, kept & c(TRUE, FALSE, FALSE, FALSE))
   expect_identical(dim(one$joint$correlation), c(5L, 1L, 1L))
   expect_identical(dim(one$signatures$A), c(5L, 4L, 1L))
+})
+
+test_that("MOTET chains are pooled only when their processes agree", {
+  # Two chains of the same processes in another order, and one whose second
+  # process has another signature in the modality it belongs to
+  chain <- .toy_motet_chain(n = 8, k = 2)
+  one_hot <- diag(2) * 0.98 + 0.01
+  chain$signatures <- list(A = array(rep(t(one_hot), each = 8), c(8, 2, 2)),
+                           B = array(rep(t(one_hot), each = 8), c(8, 2, 2)))
+  chain$joint$epsilon[] <- 0.5
+  chain$joint$activity[] <- 10
+  swapped <- musicatk:::.permute_chain(chain, list(A = 2:1, B = 2:1),
+                                       joint = 2:1)
+  different <- chain
+  different$signatures$A[, , 2] <- different$signatures$A[, , 1]
+  different$signatures$B[, , 2] <- different$signatures$B[, , 1]
+  per_chain <- data.frame(
+    chain = 1:3, status = "ok", mean_lp = c(-10, -11, -12),
+    amlp = c(-10, -11, -12), rhat = 1.01, stringsAsFactors = FALSE
+  )
+  control <- musicatk:::.control_defaults()
+  selected <- musicatk:::.select_chains(
+    list(chain, swapped, different), per_chain, "nuts", "pool", control,
+    musicatk:::.motet_matcher
+  )
+  expect_identical(selected$per_chain$agrees, c(TRUE, TRUE, FALSE))
+  expect_identical(selected$kept, c(1L, 2L))
+  # The pooled chain is aligned to the first
+  expect_equal(selected$chains[[2]]$signatures$A,
+               selected$chains[[1]]$signatures$A)
+
+  # A process with hardly any activity doesn't decide whether they agree
+  weak <- chain
+  weak$joint$activity[, 2, ] <- 0.001
+  weak_different <- musicatk:::.permute_chain(different, list(A = 1:2,
+                                                              B = 1:2),
+                                              joint = 1:2)
+  weak_different$joint$activity[, 2, ] <- 0.001
+  selected <- musicatk:::.select_chains(
+    list(weak, weak_different), per_chain[1:2, ], "nuts", "pool", control,
+    musicatk:::.motet_matcher
+  )
+  expect_identical(selected$per_chain$agrees, c(TRUE, TRUE))
 })
 
 test_that("motet() checks its arguments before fitting", {

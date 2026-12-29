@@ -61,6 +61,21 @@ NULL
   }
 }
 
+# TRUE when the model's labels are processes that can span modalities, as
+# motet()'s are: one has signatures in several modalities, or the model stores
+# how each label's mutations divide between them ('epsilon'). The second
+# matters when pruning has left every process in one modality, where the
+# signature map alone looks like motive()'s.
+.has_processes <- function(joint, labels) {
+  map <- signature_map(joint)
+  if (anyDuplicated(map$label[map$label %in% labels]) > 0) {
+    return(TRUE)
+  }
+  epsilon <- other_parameters(joint)$epsilon
+  return(is.matrix(epsilon) && all(labels %in% rownames(epsilon)) &&
+           identical(colnames(epsilon), modality(joint)))
+}
+
 # The correlation of a model whose processes have signatures in several
 # modalities, such as motet()'s, is one block of processes. This is a map
 # with 'labels', the processes of the correlation that have a signature in
@@ -222,7 +237,7 @@ plot_correlation <- function(musica, model_id, result_name = "result",
   }
 
   # Signatures of one modality each are drawn in blocks, by modality
-  in_blocks <- !anyDuplicated(map$label[map$label %in% rownames(correlation)])
+  in_blocks <- !.has_processes(joint, rownames(correlation))
   if (!in_blocks) {
     map <- .process_map(map, rownames(correlation), modality)
     modality <- "process"
@@ -422,7 +437,8 @@ plot_correlation <- function(musica, model_id, result_name = "result",
 # alphabetical order
 .parameter_groups <- function(parameter) {
   group <- sub("\\[.*$", "", parameter)
-  known <- c("signatures", "exposures", "mu", "sigma", "correlation")
+  known <- c("signatures", "exposures", "activity", "mu", "sigma",
+             "correlation", "epsilon")
   levels <- c(intersect(known, group), sort(setdiff(group, known)))
   return(factor(group, levels = levels))
 }
@@ -471,9 +487,9 @@ plot_correlation <- function(musica, model_id, result_name = "result",
 #'   \code{\link{motet}}.
 #'   \item \code{"parameters"}: split R-hat and bulk and tail effective
 #'   sample sizes of the kept draws, as a boxplot for each group of
-#'   parameters (such as signatures, exposures, \code{mu}, \code{sigma} and
-#'   correlation; for \code{\link{motet}}, activities and \code{epsilon} in
-#'   place of exposures). Needs a NUTS fit.
+#'   parameters (signatures, exposures or activities, \code{mu},
+#'   \code{sigma}, correlation and, for \code{\link{motet}},
+#'   \code{epsilon}). Needs a NUTS fit.
 #' }
 #' @param musica A \code{\linkS4class{musica}} object containing a
 #' multimodal model.

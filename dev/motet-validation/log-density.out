@@ -1,5 +1,5 @@
 MOTET log-density validation, 2026-12-28 
-musicatk 2.7.42 | rstan 2.32.7 | StanHeaders 2.39.1 
+musicatk 2.7.43 | rstan 2.32.7 | StanHeaders 2.39.1 
 
 Log densities without the density of Z, which is mapped so that both
 models have the same activities. 'difference' is their relative

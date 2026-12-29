@@ -59,9 +59,9 @@ Each \code{type} draws one plot from
   \code{\link{motet}}.
   \item \code{"parameters"}: split R-hat and bulk and tail effective
   sample sizes of the kept draws, as a boxplot for each group of
-  parameters (such as signatures, exposures, \code{mu}, \code{sigma} and
-  correlation; for \code{\link{motet}}, activities and \code{epsilon} in
-  place of exposures). Needs a NUTS fit.
+  parameters (signatures, exposures or activities, \code{mu},
+  \code{sigma}, correlation and, for \code{\link{motet}},
+  \code{epsilon}). Needs a NUTS fit.
 }
 }
 \examples{

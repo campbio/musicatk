@@ -173,6 +173,57 @@ test_that("plot_correlation() draws one block of processes", {
   expect_identical(built$layout$panel_scales_x[[1]]$get_labels(), processes)
 })
 
+test_that("processes pruned to one modality each are still processes", {
+  data(musica)
+  # Every process is kept in one modality, as strict pruning can leave them,
+  # so the signature map alone looks like a model of one modality each
+  m <- .toy_motet(musica)
+  joint <- get_multimodal(m, "result", "motet_toy")
+  modalities <- modality(joint)
+  # TOYB has no MP3 in the toy model, so it takes MP1
+  one_each <- data.frame(
+    label = c("MP3", "MP2", "MP1"), modality = modalities,
+    signature = c("MP3", "MP2", "MP1"), stringsAsFactors = FALSE
+  )
+  m <- add_multimodal_result(m, "result", "one_each",
+    method = "motet",
+    signatures = lapply(stats::setNames(nm = modalities), function(x) {
+      label <- one_each$label[one_each$modality == x]
+      signatures(m, "result", x, "motet_toy")[, label, drop = FALSE]
+    }),
+    exposures = lapply(stats::setNames(nm = modalities), function(x) {
+      label <- one_each$label[one_each$modality == x]
+      exposures(m, "result", x, "motet_toy")[label, , drop = FALSE]
+    }),
+    signature_map = one_each,
+    other_parameters = list(
+      correlation = other_parameters(joint, "correlation"),
+      epsilon = other_parameters(joint, "epsilon")
+    )
+  )
+  p <- plot_correlation(m, "one_each")
+  expect_identical(p$labels$x, "Process")
+  expect_s3_class(p$facet, "FacetNull")
+  expect_identical(p$scales$get_scales("fill")$name,
+                   "Correlation\n(log activities)")
+  # Without a modality split there is nothing to tell the layouts apart, and
+  # the model is drawn in blocks, as a model of one modality each
+  without <- add_multimodal_result(m, "result", "no_epsilon",
+    method = "example",
+    signatures = lapply(stats::setNames(nm = modalities), function(x) {
+      signatures(m, "result", x, "one_each")
+    }),
+    exposures = lapply(stats::setNames(nm = modalities), function(x) {
+      exposures(m, "result", x, "one_each")
+    }),
+    signature_map = one_each,
+    other_parameters = list(
+      correlation = other_parameters(joint, "correlation")
+    )
+  )
+  expect_identical(plot_correlation(without, "no_epsilon")$labels$x, NULL)
+})
+
 test_that("plot_correlation() clusters and marks processes", {
   data(musica)
   m <- .toy_motet(musica)
@@ -364,6 +415,12 @@ test_that("plot_diagnostics() shows R-hat and ESS by parameter group", {
   expect_no_error(ggplot2::ggplot_build(p))
   groups <- musicatk:::.parameter_groups(c("zeta[1]", "mu[a]", "alpha"))
   expect_identical(levels(groups), c("mu", "alpha", "zeta"))
+  # MOTET's groups keep the order they are stored in
+  groups <- musicatk:::.parameter_groups(c(
+    "epsilon[MP1,A]", "activity[MP1,s1]", "signatures[A:MP1,a1]", "mu[MP1]"
+  ))
+  expect_identical(levels(groups), c("signatures", "activity", "mu",
+                                     "epsilon"))
 })
 
 test_that("plot_diagnostics() checks its input", {
