@@ -163,3 +163,26 @@
     )
   })
 }
+
+# A .toy_chain() of 400 draws with 60 samples, so 200 scalars, of which one
+# drifts and the others have converged: the first exposure of modality A
+# (drift = "exposures") or mu of A's first signature ("mu")
+.drifting_chain <- function(drift, seed = 1, lp = -100) {
+  n <- 400
+  samples <- paste0("s", 1:60)
+  chain <- .toy_chain(n = n, seed = seed, lp = lp)
+  chain$exposures <- withr::with_seed(seed, lapply(
+    chain$exposures, function(x) {
+      dims <- c(n, dim(x)[2], length(samples))
+      array(stats::rgamma(prod(dims), 10), dims,
+            list(NULL, dimnames(x)[[2]], samples))
+    }
+  ))
+  trend <- seq(0, 20, length.out = n)
+  if (drift == "mu") {
+    chain$joint$mu[, 1] <- chain$joint$mu[, 1] + trend
+  } else {
+    chain$exposures$A[, 1, 1] <- chain$exposures$A[, 1, 1] + trend
+  }
+  return(chain)
+}

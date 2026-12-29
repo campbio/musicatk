@@ -1,9 +1,10 @@
 # Inference code shared by the models fitted jointly on several modalities
 # with Stan, such as motive() (see motive.R): argument checks, running Stan,
 # label alignment, chain selection, the approximate marginal likelihood,
-# summaries and diagnostics. Nothing here knows a model's parameters. Apart
-# from the functions that run or read a Stan fit, every helper works on plain
-# lists and arrays, so it can be tested without Stan.
+# summaries and diagnostics. Apart from .excluded_pars and .core_parameters,
+# nothing here knows a model's parameters, and apart from the functions that
+# run or read a Stan fit, every helper works on plain lists and arrays, so it
+# can be tested without Stan.
 #
 # A "chain" is a list of the draws of one chain or ADVI run. In every array
 # the draw is the first dimension:
@@ -56,7 +57,7 @@
 # Defaults of the 'control' argument of the fitting functions
 .control_defaults <- function() {
   list(adapt_delta = 0.9, max_treedepth = 10, rhat_threshold = 1.05,
-       pool_threshold = 0.9, probs = c(0.025, 0.975),
+       rhat_quantile = 0.99, pool_threshold = 0.9, probs = c(0.025, 0.975),
        advi_algorithm = "meanfield", advi_iter = 10000)
 }
 
@@ -72,6 +73,7 @@
       control$adapt_delta < 1,
     max_treedepth = whole(control$max_treedepth),
     rhat_threshold = in_range(control$rhat_threshold, 1 - 1e-12, Inf),
+    rhat_quantile = in_range(control$rhat_quantile, 0, 1),
     pool_threshold = in_range(control$pool_threshold, 0, 1),
     probs = is.numeric(control$probs) && length(control$probs) == 2 &&
       !anyNA(control$probs) && all(control$probs >= 0 & control$probs <= 1) &&
@@ -290,14 +292,17 @@
 # The first columns of diagnostics$per_chain for NUTS: one row per chain
 # 1..'chains'. 'returned' are the IDs of the chains that returned draws, and
 # 'fit_chains', 'seconds' and 'sampler' (rstan's sampler parameters) are in
-# that order. Chains that returned nothing are marked as failed.
+# that order. 'rhat' is the 'rhat_quantile' quantile of the chain's split
+# R-hats, and 'max_rhat' the largest. Chains that returned nothing are marked
+# as failed.
 .nuts_per_chain <- function(returned, chains, fit_chains, seconds, sampler,
-                            max_treedepth) {
+                            max_treedepth, rhat_quantile) {
   per_chain <- data.frame(
     chain = seq_len(chains),
     status = "Sampling failed for this chain; see Stan's messages.",
     seconds = NA_real_, mean_lp = NA_real_, amlp = NA_real_,
-    max_rhat = NA_real_, n_divergent = NA_real_, n_max_treedepth = NA_real_,
+    rhat = NA_real_, max_rhat = NA_real_, n_divergent = NA_real_,
+    n_max_treedepth = NA_real_,
     stringsAsFactors = FALSE
   )
   per_chain$status[returned] <- "ok"
@@ -308,8 +313,10 @@
   per_chain$amlp[returned] <- vapply(fit_chains, function(x) {
     .amlp(x$log_lik)
   }, numeric(1))
-  per_chain$max_rhat[returned] <- vapply(fit_chains, .chain_max_rhat,
-                                         numeric(1))
+  rhat <- vapply(fit_chains, .chain_rhat, numeric(2),
+                 quantile = rhat_quantile)
+  per_chain$rhat[returned] <- rhat["rhat", ]
+  per_chain$max_rhat[returned] <- rhat["max_rhat", ]
   per_chain$n_divergent[returned] <- vapply(sampler, function(x) {
     sum(x[, "divergent__"])
   }, numeric(1))
@@ -440,11 +447,12 @@
 }
 
 # The chain to use as the reference. 'per_chain' has the columns chain,
-# status, mean_lp, amlp and max_rhat. NUTS: chains whose largest split
-# R-hat exceeds 'rhat_threshold' are out (when all are, the threshold is
-# relaxed to the smallest largest R-hat); the survivors are ranked by
-# mean_lp and by amlp, each ranking giving (survivors - rank) points; the
-# most points wins, then the higher mean_lp, then the lower chain number.
+# status, mean_lp, amlp and rhat, the quantile of its split R-hats chosen
+# with control$rhat_quantile. NUTS: chains whose 'rhat' exceeds
+# 'rhat_threshold' are out (when all are, the threshold is relaxed to the
+# smallest 'rhat'); the survivors are ranked by mean_lp and by amlp, each
+# ranking giving (survivors - rank) points; the most points wins, then the
+# higher mean_lp, then the lower chain number.
 # ADVI: the successful run with the highest amlp. Returns the updated
 # 'per_chain' (borda, reference), the 'survivors' and the 'threshold' used.
 .best_chain <- function(per_chain, algorithm, rhat_threshold) {
@@ -453,14 +461,14 @@
   per_chain$reference <- FALSE
   threshold <- rhat_threshold
   if (algorithm == "nuts") {
-    rhat <- per_chain$max_rhat
+    rhat <- per_chain$rhat
     passes <- ok & !is.na(rhat) & rhat <= threshold
     if (!any(passes) && any(ok & !is.na(rhat))) {
       relaxed <- min(rhat[ok], na.rm = TRUE)
       warning(
         "No chain had split R-hat below ", format(threshold), "; using ",
-        format(signif(relaxed, 3)), ", the smallest largest R-hat of any ",
-        "chain.", call. = FALSE
+        format(signif(relaxed, 3)), ", the smallest of any chain.",
+        call. = FALSE
       )
       threshold <- relaxed
       passes <- ok & !is.na(rhat) & rhat <= threshold
@@ -670,15 +678,19 @@
   return(do.call(cbind, parts))
 }
 
-# The largest split R-hat of any stored scalar of one chain, ignoring
-# constant quantities
-.chain_max_rhat <- function(chain) {
-  scalars <- .chain_scalars(chain)
-  rhat <- apply(scalars, 2, posterior::rhat)
+# 'rhat', the quantile 'quantile' of the split R-hats of every stored scalar
+# of one chain, and 'max_rhat', the largest, ignoring constant quantities.
+# With quantile = 1 they are equal.
+.chain_rhat <- function(chain, quantile) {
+  rhat <- apply(.chain_scalars(chain), 2, posterior::rhat)
   if (all(is.na(rhat))) {
-    return(NA_real_)
+    return(c(rhat = NA_real_, max_rhat = NA_real_))
   }
-  return(max(rhat, na.rm = TRUE))
+  return(c(
+    rhat = stats::quantile(rhat, quantile, na.rm = TRUE, names = FALSE,
+                           type = 7),
+    max_rhat = max(rhat, na.rm = TRUE)
+  ))
 }
 
 # R-hat and ESS of every stored scalar of the kept chains, across chains
@@ -715,13 +727,18 @@
 
 # Results ------------------------------------------------------------------
 
+# The joint parameters that affect every sample. They are few beside the
+# signatures and exposures, so all of them could have a high R-hat within the
+# share of parameters that control$rhat_quantile ignores.
+.core_parameters <- c("mu", "sigma", "correlation", "epsilon")
+
 # diagnostics$per_chain, and for NUTS diagnostics$per_parameter and
 # diagnostics$lp_trace, from the selected chains; warns about divergences
-# and high R-hat in the kept draws
+# and high R-hat in the kept draws, naming the core parameters among them
 .multimodal_diagnostics <- function(selected, algorithm, control,
                                     lp_trace = NULL) {
   per_chain <- selected$per_chain[, c(
-    "chain", "status", "seconds", "mean_lp", "amlp", "max_rhat",
+    "chain", "status", "seconds", "mean_lp", "amlp", "rhat", "max_rhat",
     "n_divergent", "n_max_treedepth", "borda", "agrees", "kept", "reference"
   )]
   rownames(per_chain) <- NULL
@@ -736,11 +753,19 @@
     warning(divergent, " divergent transitions in the kept chains. ",
             "Consider raising control$adapt_delta.", call. = FALSE)
   }
-  high_rhat <- sum(diagnostics$per_parameter$rhat > control$rhat_threshold,
-                   na.rm = TRUE)
-  if (high_rhat > 0) {
-    warning(high_rhat, " parameters have R-hat above ",
+  per_parameter <- diagnostics$per_parameter
+  high_rhat <- per_parameter$parameter[
+    which(per_parameter$rhat > control$rhat_threshold)
+  ]
+  if (length(high_rhat) > 0) {
+    warning(length(high_rhat), " parameters have R-hat above ",
             control$rhat_threshold, " in the kept draws.", call. = FALSE)
+  }
+  core <- high_rhat[sub("\\[.*$", "", high_rhat) %in% .core_parameters]
+  if (length(core) > 0) {
+    warning(length(core), " of these are core parameters (",
+            .head_items(core), "), which affect every sample. Check them ",
+            "with plot_diagnostics(type = \"parameters\").", call. = FALSE)
   }
   return(diagnostics)
 }

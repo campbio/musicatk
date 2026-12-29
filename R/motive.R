@@ -341,7 +341,8 @@ motive_priors <- function(alpha = NULL, mu = NULL,
     per_chain <- .nuts_per_chain(
       returned, chains, fit_chains,
       seconds = unname(rowSums(rstan::get_elapsed_time(fits))),
-      sampler = sampler, max_treedepth = control$max_treedepth
+      sampler = sampler, max_treedepth = control$max_treedepth,
+      rhat_quantile = control$rhat_quantile
     )
     lp_trace <- .nuts_lp_trace(fits, returned, iter_warmup)
     placed <- vector("list", chains)
@@ -384,7 +385,8 @@ motive_priors <- function(alpha = NULL, mu = NULL,
     amlp = vapply(fit_chains, function(x) {
       if (is.null(x)) NA_real_ else .amlp(x$log_lik)
     }, numeric(1)),
-    max_rhat = NA_real_, n_divergent = NA_real_, n_max_treedepth = NA_real_,
+    rhat = NA_real_, max_rhat = NA_real_, n_divergent = NA_real_,
+    n_max_treedepth = NA_real_,
     stringsAsFactors = FALSE
   )
   return(list(chains = fit_chains, per_chain = per_chain))
@@ -481,10 +483,14 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 #' chains can't be pooled as they come. Within each NUTS chain, every draw's
 #' signatures are first matched one to one to those of the chain's draw with
 #' the highest log posterior. With \code{chain_selection = "best"}, one
-#' chain is kept: NUTS chains whose split R-hat exceeds
-#' \code{control$rhat_threshold} for any quantity are left out (when all
-#' chains are, the threshold is relaxed to keep the best one, with a
-#' warning), and the remaining chains are ranked by their mean log posterior
+#' chain is kept. NUTS chains are first left out when the 99th percentile
+#' (\code{control$rhat_quantile}) of the split R-hats of all their
+#' quantities exceeds \code{control$rhat_threshold}, so a chain can have a
+#' few quantities above the threshold. When every chain is left out, the
+#' threshold is relaxed to keep the best one, with a warning. A warning also
+#' names any core parameters (\code{mu}, \code{sigma} and
+#' \code{correlation}) above the threshold in the kept draws, as they affect
+#' every sample. The remaining chains are ranked by their mean log posterior
 #' and by their approximate marginal likelihood (Pritchard et al. 2000),
 #' with the Borda count deciding. For ADVI, the run with the highest
 #' approximate marginal likelihood is kept. With \code{"pool"}, the other
@@ -551,8 +557,10 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 #' Default \code{NULL}, not saved.
 #' @param control A named list of settings that replace these defaults:
 #' \code{adapt_delta = 0.9} and \code{max_treedepth = 10} (NUTS),
-#' \code{rhat_threshold = 1.05} and \code{pool_threshold = 0.9} (chain
-#' selection), \code{probs = c(0.025, 0.975)} (credible intervals),
+#' \code{rhat_threshold = 1.05}, \code{rhat_quantile = 0.99} and
+#' \code{pool_threshold = 0.9} (chain selection; \code{rhat_quantile} is
+#' above 0 and at most 1, and 1 compares each chain's largest split R-hat to
+#' the threshold), \code{probs = c(0.025, 0.975)} (credible intervals),
 #' \code{advi_algorithm = "meanfield"} and \code{advi_iter = 10000}
 #' (ADVI).
 #' @param overwrite If \code{TRUE}, a model already stored at

@@ -186,14 +186,17 @@ test_that("plot_diagnostics() summarizes the chains", {
   expect_s3_class(p, "ggplot")
   expect_identical(levels(p$data$metric), c(
     "Mean log posterior", "Approximate marginal log likelihood",
-    "Largest split R-hat", "Divergent transitions"
+    "99th percentile of split R-hat", "Divergent transitions"
   ))
+  rhat <- p$data[p$data$metric == "99th percentile of split R-hat", ]
+  expect_identical(rhat$value, c(1.005, 1.04))
   # Failed chains have no values but keep their place on the x axis
   expect_identical(levels(p$data$chain), c("1", "2", "3"))
   expect_setequal(as.character(p$data$status), c("kept", "not kept"))
   threshold <- .layer_data_of(p, "GeomHline")
   expect_identical(nrow(threshold), 1L)
-  expect_identical(as.character(threshold$metric), "Largest split R-hat")
+  expect_identical(as.character(threshold$metric),
+                   "99th percentile of split R-hat")
   expect_identical(threshold$yintercept, 1.05)
   expect_no_error(ggplot2::ggplot_build(p))
 
@@ -212,6 +215,40 @@ test_that("plot_diagnostics() summarizes the chains", {
   expect_identical(as.character(unique(p$data$metric)),
                    "Approximate marginal log likelihood")
   expect_false("GeomHline" %in% .layer_geoms(p))
+})
+
+test_that("plot_diagnostics() labels the R-hat used for chain selection", {
+  data(musica)
+  rhat_panel <- function(diagnostics, ...) {
+    m <- .toy_motive(musica, diagnostics = diagnostics, ...)
+    p <- plot_diagnostics(m, "motive_toy")
+    label <- grep("R-hat", levels(p$data$metric), value = TRUE)
+    # The threshold is drawn in the R-hat panel, whatever its label
+    expect_identical(as.character(.layer_data_of(p, "GeomHline")$metric),
+                     label)
+    list(label = label, values = p$data$value[p$data$metric == label])
+  }
+  expect_identical(rhat_panel(.toy_diagnostics()), list(
+    label = "99th percentile of split R-hat", values = c(1.005, 1.04)
+  ))
+  expect_identical(rhat_panel(.toy_diagnostics(), rhat_quantile = 0.975)$label,
+                   "97.5th percentile of split R-hat")
+  # A quantile of 1 is the maximum
+  expect_identical(rhat_panel(.toy_diagnostics(), rhat_quantile = 1)$label,
+                   "Largest split R-hat")
+  # Models stored before 2.7.42 have only 'max_rhat', and no quantile
+  old <- .toy_diagnostics()
+  old$per_chain$rhat <- NULL
+  expect_identical(rhat_panel(old, rhat_quantile = NULL), list(
+    label = "Largest split R-hat", values = c(1.01, 1.2)
+  ))
+  ordinals <- vapply(c(0.5, 0.91, 0.92, 0.93, 0.11, 0.12, 0.13), function(x) {
+    musicatk:::.rhat_label(x)
+  }, character(1))
+  expect_identical(sub(" percentile.*", "", ordinals),
+                   c("50th", "91st", "92nd", "93rd", "11th", "12th", "13th"))
+  # A 'rhat' column without its quantile in the settings
+  expect_identical(musicatk:::.rhat_label(NULL), "Split R-hat")
 })
 
 test_that("plot_diagnostics() draws the lp__ trace of each chain", {

@@ -274,7 +274,7 @@ test_that("a chain without exposures passes through every helper", {
                      matcher = musicatk:::.motive_matcher)
     per_chain <- data.frame(chain = 1:2, status = "ok",
                             mean_lp = c(-90, -100), amlp = c(-90, -100),
-                            max_rhat = 1)
+                            rhat = 1)
     selected <- musicatk:::.select_chains(
       chains, per_chain, "nuts", "pool",
       list(rhat_threshold = 1.05, pool_threshold = 0.9),
@@ -285,7 +285,7 @@ test_that("a chain without exposures passes through every helper", {
          summary = musicatk:::.multimodal_summaries(pooled, c(0.1, 0.9)),
          draws = musicatk:::.multimodal_draws(pooled),
          scalars = musicatk:::.chain_scalars(pooled),
-         max_rhat = musicatk:::.chain_max_rhat(pooled),
+         rhat = musicatk:::.chain_rhat(pooled, 0.99),
          per_parameter = musicatk:::.per_parameter(selected$chains))
   }
   full <- run(with_exposures)
@@ -319,7 +319,7 @@ test_that(".amlp() is the Pritchard et al. approximation", {
 test_that("the best chain survives the R-hat filter and wins the Borda count", {
   per_chain <- data.frame(
     chain = 1:4, status = "ok", mean_lp = c(-10, -12, -11, -9),
-    amlp = c(-20, -19, -25, -30), max_rhat = c(1.01, 1.02, 1.03, 1.2)
+    amlp = c(-20, -19, -25, -30), rhat = c(1.01, 1.02, 1.03, 1.2)
   )
   best <- musicatk:::.best_chain(per_chain, "nuts", 1.05)
   # Chain 4 fails R-hat; among 1-3, mean_lp ranks 1, 3, 2 (points 2, 0, 1)
@@ -331,7 +331,7 @@ test_that("the best chain survives the R-hat filter and wins the Borda count", {
 
   # A tie goes to the higher mean_lp, then the lower chain number
   tie <- data.frame(chain = 1:2, status = "ok", mean_lp = c(-11, -10),
-                    amlp = c(-19, -20), max_rhat = c(1, 1))
+                    amlp = c(-19, -20), rhat = c(1, 1))
   expect_equal(musicatk:::.best_chain(tie, "nuts", 1.05)$per_chain$reference,
                c(FALSE, TRUE))
   tie$mean_lp <- c(-10, -10)
@@ -341,10 +341,11 @@ test_that("the best chain survives the R-hat filter and wins the Borda count", {
 
   # When every chain fails, the threshold is relaxed so one survives
   all_fail <- per_chain
-  all_fail$max_rhat <- c(1.3, 1.1, 1.2, 1.4)
+  all_fail$rhat <- c(1.3, 1.1, 1.2, 1.4)
   expect_warning(
     relaxed <- musicatk:::.best_chain(all_fail, "nuts", 1.05),
-    regexp = "No chain had split R-hat below 1.05; using 1.1"
+    regexp = paste0("No chain had split R-hat below 1.05; using 1.1, ",
+                    "the smallest of any chain")
   )
   expect_equal(relaxed$threshold, 1.1)
   expect_equal(relaxed$survivors, 2L)
@@ -355,12 +356,12 @@ test_that("the best chain survives the R-hat filter and wins the Borda count", {
   failed$status[1] <- "Error: no draws"
   failed$mean_lp[1] <- NA
   failed$amlp[1] <- NA
-  failed$max_rhat[1] <- NA
+  failed$rhat[1] <- NA
   expect_equal(musicatk:::.best_chain(failed, "nuts", 1.05)$survivors, 2:3)
 
   # ADVI: the highest amlp among successful runs
   advi <- data.frame(chain = 1:3, status = c("ok", "ok", "Error: failed"),
-                     mean_lp = NA, amlp = c(-20, -19, NA), max_rhat = NA)
+                     mean_lp = NA, amlp = c(-20, -19, NA), rhat = NA)
   best <- musicatk:::.best_chain(advi, "advi", 1.05)
   expect_equal(best$per_chain$reference, c(FALSE, TRUE, FALSE))
   expect_equal(best$survivors, 1:2)
@@ -382,7 +383,7 @@ test_that("chains agree when their matched signatures are similar enough", {
   chains <- list(.toy_chain(seed = 1, lp = -90),
                  .toy_chain(seed = 2, b = cbind(c(0.3, 0.5, 0.2))))
   per_chain <- data.frame(chain = 1:2, status = "ok", mean_lp = c(-90, -100),
-                          amlp = c(-90, -100), max_rhat = 1)
+                          amlp = c(-90, -100), rhat = 1)
   score <- musicatk:::.motive_matcher(
     musicatk:::.chain_point(chains[[1]]), musicatk:::.chain_point(chains[[2]])
   )$score
@@ -406,7 +407,8 @@ test_that("NUTS chains keep Stan's chain IDs when one fails", {
   )
   # Chain 2 of 3 failed: the fit holds chains 1 and 3
   per_chain <- musicatk:::.nuts_per_chain(c(1L, 3L), 3, chains,
-    seconds = c(5, 6), sampler = sampler, max_treedepth = 10
+    seconds = c(5, 6), sampler = sampler, max_treedepth = 10,
+    rhat_quantile = 0.99
   )
   expect_identical(per_chain$chain, 1:3)
   expect_identical(per_chain$status[c(1, 3)], c("ok", "ok"))
@@ -417,6 +419,90 @@ test_that("NUTS chains keep Stan's chain IDs when one fails", {
   expect_equal(per_chain$mean_lp[3], mean(chains[[2]]$lp))
   expect_true(is.na(per_chain$amlp[2]))
   expect_false(is.na(per_chain$max_rhat[3]))
+  expect_identical(is.na(per_chain$rhat), c(FALSE, TRUE, FALSE))
+})
+
+test_that(".chain_rhat() takes a quantile of the split R-hats", {
+  chain <- .drifting_chain("exposures")
+  expect_gte(ncol(musicatk:::.chain_scalars(chain)), 101)
+  rhat <- musicatk:::.chain_rhat(chain, 0.99)
+  expect_named(rhat, c("rhat", "max_rhat"))
+  # The one drifting scalar is in the ignored 1%, but still in the maximum
+  expect_lt(rhat[["rhat"]], 1.05)
+  expect_gt(rhat[["max_rhat"]], 1.05)
+  # At 1 the rule is the maximum, exactly
+  at_1 <- musicatk:::.chain_rhat(chain, 1)
+  expect_identical(at_1[["rhat"]], at_1[["max_rhat"]])
+  expect_identical(at_1[["max_rhat"]], rhat[["max_rhat"]])
+
+  # Constant quantities have no R-hat and don't count towards the quantile
+  values <- apply(musicatk:::.chain_scalars(chain), 2, posterior::rhat)
+  expect_true(anyNA(values))
+  expect_equal(rhat[["rhat"]],
+               stats::quantile(values[!is.na(values)], 0.99, names = FALSE))
+  constant <- chain
+  constant$signatures <- lapply(constant$signatures, function(x) x * 0 + 1)
+  constant$exposures <- NULL
+  constant$joint <- lapply(constant$joint, function(x) x * 0 + 1)
+  expect_identical(musicatk:::.chain_rhat(constant, 0.99),
+                   c(rhat = NA_real_, max_rhat = NA_real_))
+})
+
+test_that("control$rhat_quantile decides whether a drifting chain survives", {
+  # Chain 1 fits better, but one of its 200 scalars drifts
+  chains <- list(.drifting_chain("exposures", lp = -90),
+                 .toy_chain(n = 400, seed = 2, lp = -100))
+  sampler <- list(cbind(divergent__ = 0, treedepth__ = 3))[c(1, 1)]
+  survivors_at <- function(quantile) {
+    per_chain <- musicatk:::.nuts_per_chain(1:2, 2, chains,
+      seconds = c(1, 1), sampler = sampler, max_treedepth = 10,
+      rhat_quantile = quantile
+    )
+    musicatk:::.best_chain(per_chain, "nuts", 1.05)
+  }
+  at_99 <- survivors_at(0.99)
+  expect_identical(at_99$survivors, 1:2)
+  expect_identical(at_99$per_chain$reference, c(TRUE, FALSE))
+  at_1 <- survivors_at(1)
+  expect_identical(at_1$survivors, 2L)
+  expect_identical(at_1$per_chain$reference, c(FALSE, TRUE))
+})
+
+test_that("high R-hat in the kept draws names the core parameters", {
+  warnings_of <- function(chain) {
+    per_chain <- musicatk:::.nuts_per_chain(1L, 1, list(chain), seconds = 1,
+      sampler = list(cbind(divergent__ = 0, treedepth__ = 3)),
+      max_treedepth = 10, rhat_quantile = 0.99
+    )
+    control <- list(rhat_threshold = 1.05, pool_threshold = 0.9)
+    selected <- musicatk:::.select_chains(list(chain), per_chain, "nuts",
+                                          "best", control,
+                                          musicatk:::.motive_matcher)
+    messages <- character()
+    withCallingHandlers(
+      musicatk:::.multimodal_diagnostics(selected, "nuts", control),
+      warning = function(w) {
+        messages <<- c(messages, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    messages
+  }
+  count <- "1 parameters have R-hat above 1.05 in the kept draws."
+  # An exposure affects one sample; mu affects them all
+  expect_identical(warnings_of(.drifting_chain("exposures")), count)
+  expect_identical(warnings_of(.drifting_chain("mu")), c(count, paste0(
+    "1 of these are core parameters (mu[A:Signature1]), which affect every ",
+    "sample. Check them with plot_diagnostics(type = \"parameters\")."
+  )))
+  # A long list of names is cut
+  chain <- .drifting_chain("mu")
+  chain$joint$mu[] <- chain$joint$mu[, 1]
+  chain$joint$sigma[] <- chain$joint$mu[, 1]
+  expect_match(warnings_of(chain)[2], fixed = TRUE, paste0(
+    "6 of these are core parameters (mu[A:Signature1], mu[A:Signature2], ",
+    "mu[B:Signature1], sigma[A:Signature1], sigma[A:Signature2], ...), which"
+  ))
 })
 
 test_that(".select_chains() pools only the chains that agree", {
@@ -432,7 +518,7 @@ test_that(".select_chains() pools only the chains that agree", {
   per_chain <- data.frame(
     chain = 1:4, status = c("ok", "ok", "ok", "Sampling failed"),
     mean_lp = c(-90, -100, -100, NA), amlp = c(-90, -100, -110, NA),
-    max_rhat = c(1, 1, 1, NA)
+    rhat = c(1, 1, 1, NA)
   )
   control <- list(rhat_threshold = 1.05, pool_threshold = 0.9)
 
@@ -506,6 +592,10 @@ test_that("motive() checks its arguments before fitting", {
                                           adapt_delta = 1,
                                           advi_algorithm = "other")),
                "Invalid 'control' entries: adapt_delta, probs, advi_algorithm")
+  for (bad in list(0, 1.01, -0.5, NA_real_, c(0.9, 0.99), "0.99")) {
+    expect_error(call_motive(control = list(rhat_quantile = bad)),
+                 "Invalid 'control' entries: rhat_quantile. See \\?motive")
+  }
   expect_error(call_motive(save_fit = file.path(tempdir(), "no", "fit.rds")),
                "'save_fit' must be the path of a new file")
   existing <- withr::local_tempfile(fileext = ".rds")
@@ -563,12 +653,13 @@ test_that("motive() fits and stores a NUTS model", {
   # Diagnostics and settings
   per_chain <- diagnostics(joint)$per_chain
   expect_named(per_chain, c(
-    "chain", "status", "seconds", "mean_lp", "amlp", "max_rhat",
+    "chain", "status", "seconds", "mean_lp", "amlp", "rhat", "max_rhat",
     "n_divergent", "n_max_treedepth", "borda", "agrees", "kept", "reference"
   ))
   expect_identical(nrow(per_chain), 2L)
   expect_identical(sum(per_chain$kept), 1L)
   expect_identical(per_chain$kept, per_chain$reference)
+  expect_true(all(per_chain$rhat <= per_chain$max_rhat))
   per_parameter <- diagnostics(joint)$per_parameter
   expect_named(per_parameter, c("parameter", "rhat", "ess_bulk", "ess_tail"))
   expect_true("mu[TOYA:Signature1]" %in% per_parameter$parameter)
@@ -597,6 +688,7 @@ test_that("motive() fits and stores a NUTS model", {
   expect_named(settings$versions, c("musicatk", "rstan", "StanHeaders"))
   expect_equal(settings$priors$alpha$TOYA, rep(0.25, 10))
   expect_named(settings$control$probs, NULL)
+  expect_identical(settings$control$rhat_quantile, 0.99)
 
   # Draws and the saved fit
   draws <- posterior_draws(joint)
@@ -653,6 +745,7 @@ test_that("motive() fits with ADVI", {
   ok <- per_chain$status == "ok"
   expect_true(any(ok))
   expect_true(all(is.na(per_chain$mean_lp)))
+  expect_true(all(is.na(per_chain$rhat)))
   reference <- which(per_chain$reference)
   expect_identical(per_chain$amlp[reference], max(per_chain$amlp[ok]))
   expect_null(diagnostics(joint)$per_parameter)

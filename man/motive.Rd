@@ -73,8 +73,10 @@ Default \code{NULL}, not saved.}
 
 \item{control}{A named list of settings that replace these defaults:
 \code{adapt_delta = 0.9} and \code{max_treedepth = 10} (NUTS),
-\code{rhat_threshold = 1.05} and \code{pool_threshold = 0.9} (chain
-selection), \code{probs = c(0.025, 0.975)} (credible intervals),
+\code{rhat_threshold = 1.05}, \code{rhat_quantile = 0.99} and
+\code{pool_threshold = 0.9} (chain selection; \code{rhat_quantile} is
+above 0 and at most 1, and 1 compares each chain's largest split R-hat to
+the threshold), \code{probs = c(0.025, 0.975)} (credible intervals),
 \code{advi_algorithm = "meanfield"} and \code{advi_iter = 10000}
 (ADVI).}
 
@@ -122,10 +124,14 @@ and chains can settle in different modes, so the draws of different
 chains can't be pooled as they come. Within each NUTS chain, every draw's
 signatures are first matched one to one to those of the chain's draw with
 the highest log posterior. With \code{chain_selection = "best"}, one
-chain is kept: NUTS chains whose split R-hat exceeds
-\code{control$rhat_threshold} for any quantity are left out (when all
-chains are, the threshold is relaxed to keep the best one, with a
-warning), and the remaining chains are ranked by their mean log posterior
+chain is kept. NUTS chains are first left out when the 99th percentile
+(\code{control$rhat_quantile}) of the split R-hats of all their
+quantities exceeds \code{control$rhat_threshold}, so a chain can have a
+few quantities above the threshold. When every chain is left out, the
+threshold is relaxed to keep the best one, with a warning. A warning also
+names any core parameters (\code{mu}, \code{sigma} and
+\code{correlation}) above the threshold in the kept draws, as they affect
+every sample. The remaining chains are ranked by their mean log posterior
 and by their approximate marginal likelihood (Pritchard et al. 2000),
 with the Borda count deciding. For ADVI, the run with the highest
 approximate marginal likelihood is kept. With \code{"pool"}, the other
