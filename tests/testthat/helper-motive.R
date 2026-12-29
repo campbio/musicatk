@@ -1,3 +1,53 @@
+# Random signatures (motifs x signatures), each concentrated on a few motifs
+# so that they are distinct
+.distinct_signatures <- function(motifs, names) {
+  n_motifs <- length(motifs)
+  values <- vapply(names, function(name) {
+    shape <- rep(0.05, n_motifs)
+    shape[sample(n_motifs, max(2, n_motifs %/% 8))] <- 5
+    draws <- stats::rgamma(n_motifs, shape) + 1e-8
+    draws / sum(draws)
+  }, numeric(n_motifs))
+  matrix(values, nrow = n_motifs, dimnames = list(motifs, names))
+}
+
+# A musica object holding 'counts', a list of motifs x samples tables named by
+# modality. SBS96 must be one of them; the others can be toy tables.
+.musica_from_tables <- function(counts) {
+  m <- create_musica_from_counts(counts[["SBS96"]], "SBS96")
+  for (modality in setdiff(names(counts), "SBS96")) {
+    toy_motifs <- rownames(counts[[modality]])
+    annotation <- data.frame(motif = toy_motifs, mutation = modality,
+                             row.names = toy_motifs)
+    # return_table = TRUE: the in-place path stores a list, not the table
+    # (logged in dev/agent-log.md)
+    table <- musicatk:::.create_count_table(m, modality, counts[[modality]],
+      features = data.frame(motif = toy_motifs),
+      type = rep(modality, length(toy_motifs)), annotation = annotation,
+      color_variable = "mutation",
+      color_mapping = stats::setNames("#888888", modality),
+      return_table = TRUE
+    )
+    all_tables <- tables(m)
+    all_tables[[modality]] <- table
+    tables(m) <- all_tables
+  }
+  return(m)
+}
+
+# The stick-breaking values of simplex_segments_lp() for 'signatures' (motifs
+# x signatures): one for each motif but the last, for each signature in turn
+.stick_breaking <- function(signatures) {
+  n_motifs <- nrow(signatures)
+  breaks <- seq_len(n_motifs - 1)
+  unlist(lapply(seq_len(ncol(signatures)), function(i) {
+    x <- signatures[, i]
+    stick <- 1 - c(0, cumsum(x))[breaks]
+    fraction <- pmin(pmax(x[breaks] / stick, 1e-12), 1 - 1e-12)
+    stats::qlogis(fraction) + log(n_motifs - breaks)
+  }))
+}
+
 # Simulated data for test-motive.R, drawn from the MOTIVE model with known
 # signatures, exposures and correlation. The first modality is always SBS96
 # (96 motifs), because create_musica_from_counts() builds the object from a
@@ -19,18 +69,9 @@
     })
     names(motifs) <- modalities
 
-    # Signatures concentrated on a few motifs, so they are distinct
     signatures <- lapply(modalities, function(modality) {
-      n_motifs <- length(motifs[[modality]])
-      values <- vapply(seq_len(k[[modality]]), function(i) {
-        shape <- rep(0.05, n_motifs)
-        shape[sample(n_motifs, max(2, n_motifs %/% 8))] <- 5
-        draws <- stats::rgamma(n_motifs, shape) + 1e-8
-        draws / sum(draws)
-      }, numeric(n_motifs))
-      matrix(values, nrow = n_motifs, dimnames = list(
-        motifs[[modality]], paste0("Signature", seq_len(k[[modality]]))
-      ))
+      .distinct_signatures(motifs[[modality]],
+                           paste0("Signature", seq_len(k[[modality]])))
     })
     names(signatures) <- modalities
 
@@ -65,25 +106,7 @@
     }
   })
 
-  m <- create_musica_from_counts(counts[["SBS96"]], "SBS96")
-  for (modality in setdiff(modalities, "SBS96")) {
-    toy_motifs <- motifs[[modality]]
-    annotation <- data.frame(motif = toy_motifs, mutation = modality,
-                             row.names = toy_motifs)
-    # return_table = TRUE: the in-place path stores a list, not the table
-    # (logged in dev/agent-log.md)
-    table <- musicatk:::.create_count_table(m, modality, counts[[modality]],
-      features = data.frame(motif = toy_motifs),
-      type = rep(modality, length(toy_motifs)), annotation = annotation,
-      color_variable = "mutation",
-      color_mapping = stats::setNames("#888888", modality),
-      return_table = TRUE
-    )
-    all_tables <- tables(m)
-    all_tables[[modality]] <- table
-    tables(m) <- all_tables
-  }
-  list(musica = m, truth = list(
+  list(musica = .musica_from_tables(counts), truth = list(
     signatures = signatures, exposures = exposures,
     correlation = correlation, counts = counts
   ))
@@ -94,18 +117,8 @@
 # answer. 'scale' is the one passed to .simulate_motive(), whose exposures
 # have log-scale mean log(scale) - 0.125 and standard deviation 0.5.
 .motive_true_inits <- function(truth, scale) {
-  # Inverse of simplex_segments_lp(): the stick-breaking value of each motif
-  # but the last, for each signature in turn
-  psi_free <- unlist(lapply(truth$signatures, function(signatures) {
-    n_motifs <- nrow(signatures)
-    breaks <- seq_len(n_motifs - 1)
-    unlist(lapply(seq_len(ncol(signatures)), function(i) {
-      x <- signatures[, i]
-      stick <- 1 - c(0, cumsum(x))[breaks]
-      fraction <- pmin(pmax(x[breaks] / stick, 1e-12), 1 - 1e-12)
-      stats::qlogis(fraction) + log(n_motifs - breaks)
-    }))
-  }), use.names = FALSE)
+  psi_free <- unlist(lapply(truth$signatures, .stick_breaking),
+                     use.names = FALSE)
   log_exposures <- log(do.call(rbind, unname(truth$exposures)))
   lower <- t(chol(truth$correlation))
   n_signatures <- nrow(lower)

@@ -70,15 +70,7 @@
 #' motive_priors(mu = list(DBS78 = c(3, 100)))
 motive_priors <- function(alpha = NULL, mu = NULL,
                           sigma = c(shape = 3, rate = 3), lkj = 0.5) {
-  alpha_ok <- is.null(alpha) || .is_positive_number(alpha) ||
-    (.is_named_list(alpha) &&
-       all(vapply(alpha, .is_positive_numbers, logical(1))))
-  if (!alpha_ok) {
-    stop(
-      "'alpha' must be NULL, one positive number, or a list named by ",
-      "modality of positive numbers."
-    )
-  }
+  .check_alpha(alpha)
   mu_ok <- is.null(mu) || (.is_named_list(mu) &&
                              all(vapply(mu, .is_positive_numbers,
                                         logical(1), n = 2)))
@@ -491,8 +483,7 @@ motive <- function(musica, modality, num_signatures,
                     verbose)
   runtime <- as.numeric(difftime(Sys.time(), start, units = "secs"))
   if (!is.null(save_fit)) {
-    saveRDS(if (algorithm == "nuts") fits else lapply(fits, `[[`, "fit"),
-            save_fit)
+    .save_fits(fits, algorithm, save_fit)
   }
 
   # Draws, alignment, chain selection, summaries

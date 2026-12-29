@@ -41,8 +41,8 @@ NULL
 
 # Correlation --------------------------------------------------------------
 
-# Stop unless the correlation is named by labels and each label has exactly
-# one row in the signature map, so it belongs to one modality
+# Stop unless the correlation is named by labels and each label is in the
+# signature map, so it belongs to at least one modality
 .check_correlation_map <- function(correlation, map, model_id) {
   labels <- rownames(correlation)
   if (is.null(labels) || !identical(labels, colnames(correlation))) {
@@ -51,15 +51,26 @@ NULL
       "labels of its signature map as row and column names."
     )
   }
-  rows <- table(factor(map$label, levels = labels))
-  bad <- labels[rows != 1]
+  bad <- setdiff(labels, map$label)
   if (length(bad) > 0) {
     stop(
-      "plot_correlation() needs each signature of the correlation to ",
-      "belong to one modality; model '", model_id, "' has signatures in ",
-      "no modality or in several: ", paste(bad, collapse = ", "), "."
+      "plot_correlation() needs every signature of the correlation to ",
+      "belong to at least one modality; model '", model_id, "' has ",
+      "signatures in none: ", paste(bad, collapse = ", "), "."
     )
   }
+}
+
+# The correlation of a model whose processes have signatures in several
+# modalities, such as motet()'s, is one block of processes. This is a map
+# with 'labels', the processes of the correlation that have a signature in
+# any of the modalities 'modality', in one made-up modality, so that it is
+# plotted like the correlation within a modality. Processes are shown by
+# label, as they can have another name in each modality.
+.process_map <- function(map, labels, modality) {
+  labels <- labels[labels %in% map$label[map$modality %in% modality]]
+  data.frame(label = labels, modality = "process", signature = labels,
+             stringsAsFactors = FALSE)
 }
 
 # Correlations computed as L L^T can leave [-1, 1] by rounding; outside the
@@ -128,32 +139,41 @@ NULL
 
 #' @title Plot the correlation between the signatures of a multimodal model
 #' @description Draws the correlation matrix of a model fitted jointly on
-#' several modalities, such as one from \code{\link{motive}}, as a heatmap
-#' with one block for each pair of modalities. Correlations whose credible
-#' interval excludes 0 are marked.
+#' several modalities, such as one from \code{\link{motive}} or
+#' \code{\link{motet}}, as a heatmap. Correlations whose credible interval
+#' excludes 0 are marked.
 #' @details The correlation is the one stored in the model's
 #' \code{\link{other_parameters}} as \code{correlation}. For
 #' \code{\link{motive}}, it is the correlation of the log exposures of the
-#' signatures across samples, not of the exposures themselves. Signatures
-#' are shown by their current names (see \code{\link{name_signatures}}),
-#' modality by modality.
+#' signatures across samples, not of the exposures themselves, and for
+#' \code{\link{motet}} that of the log activities of the processes, whose
+#' meaning depends on the offset (see its Details).
+#'
+#' When each signature belongs to one modality, as with \code{\link{motive}},
+#' the heatmap has one block for each pair of modalities, and signatures are
+#' shown by their current names (see \code{\link{name_signatures}}). When
+#' processes have signatures in several modalities, as with
+#' \code{\link{motet}}, it is a single block of processes, shown by their
+#' labels in the joint model, such as \code{MP1}.
 #'
 #' A correlation is credible when the credible interval stored with the
 #' model (\code{\link{credible_intervals}}) excludes 0. Its level is the one
-#' used for the fit, 95\% by default for \code{\link{motive}} (set with
-#' \code{control = list(probs = )}). The plot doesn't recompute it. Without
-#' stored intervals no entries are marked.
+#' used for the fit, 95\% by default for \code{\link{motive}} and
+#' \code{\link{motet}} (set with \code{control = list(probs = )}). The plot
+#' doesn't recompute it. Without stored intervals no entries are marked.
 #' @param musica A \code{\linkS4class{musica}} object containing a
 #' multimodal model.
 #' @param model_id The ID of the multimodal model.
 #' @param result_name Name of the result list entry containing the model.
 #' Default \code{"result"}.
-#' @param modality The modalities to plot, in the order given. Default
-#' \code{NULL}, all of the model's modalities.
-#' @param cluster If \code{TRUE}, the signatures of each modality are
-#' reordered by hierarchical clustering (average linkage on 1 minus their
-#' correlation), so that positively correlated signatures sit together;
-#' modalities with fewer than 3 signatures keep their order. Default
+#' @param modality The modalities to plot, in the order given. For processes
+#' with signatures in several modalities, those with a signature in any of the
+#' modalities given are plotted. Default \code{NULL}, all of the model's
+#' modalities.
+#' @param cluster If \code{TRUE}, the signatures of each modality, or all
+#' processes, are reordered by hierarchical clustering (average linkage on 1
+#' minus their correlation), so that positively correlated ones sit together;
+#' groups of fewer than 3 keep their order. Default
 #' \code{FALSE}, the model's order.
 #' @param credible_only If \code{TRUE}, correlations whose credible interval
 #' includes 0 are drawn grey instead of being coloured. Default
@@ -161,8 +181,9 @@ NULL
 #' marked with a dot.
 #' @param text_size Size of the text. Default \code{10}.
 #' @return A ggplot object.
-#' @seealso \code{\link{motive}}, \code{\link{get_multimodal}},
-#' \code{\link{diagnostics}}, \code{\link{plot_diagnostics}}
+#' @seealso \code{\link{motive}}, \code{\link{motet}},
+#' \code{\link{get_multimodal}}, \code{\link{diagnostics}},
+#' \code{\link{plot_diagnostics}}
 #' @export
 #' @examples
 #' \donttest{
@@ -200,6 +221,12 @@ plot_correlation <- function(musica, model_id, result_name = "result",
     )
   }
 
+  # Signatures of one modality each are drawn in blocks, by modality
+  in_blocks <- !anyDuplicated(map$label[map$label %in% rownames(correlation)])
+  if (!in_blocks) {
+    map <- .process_map(map, rownames(correlation), modality)
+    modality <- "process"
+  }
   labels <- .labels_by_modality(map, rownames(correlation), modality)
   if (cluster) {
     labels <- .cluster_within_modality(correlation, labels)
@@ -220,8 +247,6 @@ plot_correlation <- function(musica, model_id, result_name = "result",
     x = .data$column, y = .data$row, fill = .data$value
   )) +
     ggplot2::geom_tile() +
-    ggplot2::facet_grid(row_modality ~ column_modality, scales = "free",
-                        space = "free") +
     ggplot2::scale_fill_gradient2(
       low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0,
       limits = c(-1, 1), na.value = "grey85",
@@ -230,6 +255,12 @@ plot_correlation <- function(musica, model_id, result_name = "result",
     ggplot2::scale_x_discrete(labels = signature_name) +
     ggplot2::scale_y_discrete(labels = signature_name) +
     ggplot2::labs(x = NULL, y = NULL, caption = caption)
+  if (in_blocks) {
+    p <- p + ggplot2::facet_grid(row_modality ~ column_modality,
+                                 scales = "free", space = "free")
+  } else {
+    p <- p + ggplot2::labs(x = "Process", y = "Process")
+  }
   if (!is.null(intervals) && !credible_only) {
     p <- p + ggplot2::geom_point(
       data = data[data$credible, , drop = FALSE], size = 1,
@@ -418,9 +449,9 @@ plot_correlation <- function(musica, model_id, result_name = "result",
 
 #' @title Plot the fit diagnostics of a multimodal model
 #' @description Plots the diagnostics stored with a model fitted jointly on
-#' several modalities, such as one from \code{\link{motive}}: a summary of
-#' each chain, the log posterior trace of each chain, or R-hat and
-#' effective sample size by parameter group.
+#' several modalities, such as one from \code{\link{motive}} or
+#' \code{\link{motet}}: a summary of each chain, the log posterior trace of
+#' each chain, or R-hat and effective sample size by parameter group.
 #' @details Each \code{type} draws one plot from
 #' \code{\link{diagnostics}}:
 #' \itemize{
@@ -435,11 +466,13 @@ plot_correlation <- function(musica, model_id, result_name = "result",
 #'   \item \code{"trace"}: the log posterior (\code{lp__}) at each
 #'   iteration of each chain, with kept chains drawn thicker. Chains that
 #'   stay apart have settled in different modes. Needs a NUTS fit from
-#'   \code{\link{motive}} in musicatk 2.7.40 or later.
+#'   \code{\link{motive}} in musicatk 2.7.40 or later, or from
+#'   \code{\link{motet}}.
 #'   \item \code{"parameters"}: split R-hat and bulk and tail effective
 #'   sample sizes of the kept draws, as a boxplot for each group of
-#'   parameters (signatures, exposures, \code{mu}, \code{sigma},
-#'   correlation). Needs a NUTS fit.
+#'   parameters (such as signatures, exposures, \code{mu}, \code{sigma} and
+#'   correlation; for \code{\link{motet}}, activities and \code{epsilon} in
+#'   place of exposures). Needs a NUTS fit.
 #' }
 #' @param musica A \code{\linkS4class{musica}} object containing a
 #' multimodal model.
@@ -453,8 +486,9 @@ plot_correlation <- function(musica, model_id, result_name = "result",
 #' as early warmup values are often far lower than the rest.
 #' @param text_size Size of the text. Default \code{10}.
 #' @return A ggplot object.
-#' @seealso \code{\link{motive}}, \code{\link{diagnostics}},
-#' \code{\link{get_multimodal}}, \code{\link{plot_correlation}}
+#' @seealso \code{\link{motive}}, \code{\link{motet}},
+#' \code{\link{diagnostics}}, \code{\link{get_multimodal}},
+#' \code{\link{plot_correlation}}
 #' @export
 #' @examples
 #' \donttest{
@@ -493,7 +527,8 @@ plot_diagnostics <- function(musica, model_id, result_name = "result",
     if (is.null(diagnostics$lp_trace)) {
       stop(
         "Model '", model_id, "' has no lp__ trace. It is stored by ",
-        "motive() with algorithm = \"nuts\" in musicatk 2.7.40 or later."
+        "motive() in musicatk 2.7.40 or later and by motet(), with ",
+        "algorithm = \"nuts\"."
       )
     }
     p <- .plot_lp_trace(diagnostics$lp_trace, per_chain, warmup)
@@ -501,7 +536,7 @@ plot_diagnostics <- function(musica, model_id, result_name = "result",
     if (is.null(diagnostics$per_parameter)) {
       stop(
         "Model '", model_id, "' has no per-parameter diagnostics; ",
-        "motive() computes them for NUTS fits only."
+        "motive() and motet() compute them for NUTS fits only."
       )
     }
     p <- .plot_parameter_diagnostics(diagnostics$per_parameter, threshold,

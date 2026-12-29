@@ -49,6 +49,19 @@
     .is_unique_strings(names(x))
 }
 
+# Stop unless 'alpha', a Dirichlet concentration, is NULL, one positive number
+# or a list named by modality of positive numbers
+.check_alpha <- function(alpha) {
+  if (!(is.null(alpha) || .is_positive_number(alpha) ||
+          (.is_named_list(alpha) &&
+             all(vapply(alpha, .is_positive_numbers, logical(1)))))) {
+    stop(
+      "'alpha' must be NULL, one positive number, or a list named by ",
+      "modality of positive numbers."
+    )
+  }
+}
+
 # TRUE when 'x' is one whole number of at least 1
 .is_count <- function(x) {
   is.numeric(x) && length(x) == 1 && !is.na(x) && x >= 1 && x == round(x)
@@ -349,6 +362,12 @@
     list(fit = fit,
          seconds = as.numeric(difftime(Sys.time(), start, units = "secs")))
   })
+}
+
+# Save Stan's output, from .stan_run(), to 'file': the stanfit for NUTS, or a
+# list of each ADVI run's stanfit or error
+.save_fits <- function(fits, algorithm, file) {
+  saveRDS(if (algorithm == "nuts") fits else lapply(fits, `[[`, "fit"), file)
 }
 
 # A draws x quantities matrix from an iterations x chains x quantities array

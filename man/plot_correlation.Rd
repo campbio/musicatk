@@ -23,13 +23,15 @@ multimodal model.}
 \item{result_name}{Name of the result list entry containing the model.
 Default \code{"result"}.}
 
-\item{modality}{The modalities to plot, in the order given. Default
-\code{NULL}, all of the model's modalities.}
+\item{modality}{The modalities to plot, in the order given. For processes
+with signatures in several modalities, those with a signature in any of the
+modalities given are plotted. Default \code{NULL}, all of the model's
+modalities.}
 
-\item{cluster}{If \code{TRUE}, the signatures of each modality are
-reordered by hierarchical clustering (average linkage on 1 minus their
-correlation), so that positively correlated signatures sit together;
-modalities with fewer than 3 signatures keep their order. Default
+\item{cluster}{If \code{TRUE}, the signatures of each modality, or all
+processes, are reordered by hierarchical clustering (average linkage on 1
+minus their correlation), so that positively correlated ones sit together;
+groups of fewer than 3 keep their order. Default
 \code{FALSE}, the model's order.}
 
 \item{credible_only}{If \code{TRUE}, correlations whose credible interval
@@ -44,23 +46,30 @@ A ggplot object.
 }
 \description{
 Draws the correlation matrix of a model fitted jointly on
-several modalities, such as one from \code{\link{motive}}, as a heatmap
-with one block for each pair of modalities. Correlations whose credible
-interval excludes 0 are marked.
+several modalities, such as one from \code{\link{motive}} or
+\code{\link{motet}}, as a heatmap. Correlations whose credible interval
+excludes 0 are marked.
 }
 \details{
 The correlation is the one stored in the model's
 \code{\link{other_parameters}} as \code{correlation}. For
 \code{\link{motive}}, it is the correlation of the log exposures of the
-signatures across samples, not of the exposures themselves. Signatures
-are shown by their current names (see \code{\link{name_signatures}}),
-modality by modality.
+signatures across samples, not of the exposures themselves, and for
+\code{\link{motet}} that of the log activities of the processes, whose
+meaning depends on the offset (see its Details).
+
+When each signature belongs to one modality, as with \code{\link{motive}},
+the heatmap has one block for each pair of modalities, and signatures are
+shown by their current names (see \code{\link{name_signatures}}). When
+processes have signatures in several modalities, as with
+\code{\link{motet}}, it is a single block of processes, shown by their
+labels in the joint model, such as \code{MP1}.
 
 A correlation is credible when the credible interval stored with the
 model (\code{\link{credible_intervals}}) excludes 0. Its level is the one
-used for the fit, 95\% by default for \code{\link{motive}} (set with
-\code{control = list(probs = )}). The plot doesn't recompute it. Without
-stored intervals no entries are marked.
+used for the fit, 95\% by default for \code{\link{motive}} and
+\code{\link{motet}} (set with \code{control = list(probs = )}). The plot
+doesn't recompute it. Without stored intervals no entries are marked.
 }
 \examples{
 \donttest{
@@ -75,6 +84,7 @@ plot_correlation(musica, "motive_2")
 }
 }
 \seealso{
-\code{\link{motive}}, \code{\link{get_multimodal}},
-\code{\link{diagnostics}}, \code{\link{plot_diagnostics}}
+\code{\link{motive}}, \code{\link{motet}},
+\code{\link{get_multimodal}}, \code{\link{diagnostics}},
+\code{\link{plot_diagnostics}}
 }

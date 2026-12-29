@@ -1,7 +1,7 @@
 # Spec: `motet()`, the MOTET model fitted with Stan
 
-- **Status:** drafted and revised after review on 2026-12-28, awaiting the
-  maintainer's approval.
+- **Status:** drafted and revised after review on 2026-12-28; approved and built
+  the same day.
 - **Issue:** none yet. Related: #309/PR #310 (the classes), #312/PR #314
   (`motive()`), PR #315 (the multimodal plots).
 - **ADRs:** none new. ADR 0006 (multimodal results), 0007 (Stan through
