@@ -1,26 +1,10 @@
 # MOTIVE: mutational signatures discovered jointly across modalities, with
 # exposures correlated across all of them, fitted with Stan (ADR 0007). The
-# Stan model is inst/stan/motive.stan; draws, alignment, chain selection and
-# summaries are in motive_inference.R.
+# Stan model is inst/stan/motive.stan. This file holds what is specific to
+# MOTIVE; running Stan, alignment, chain selection and summaries are in
+# multimodal_inference_MCMC.R.
 
 # Priors -------------------------------------------------------------------
-
-# TRUE when 'x' is one positive number
-.is_positive_number <- function(x) {
-  is.numeric(x) && length(x) == 1 && !is.na(x) && x > 0
-}
-
-# TRUE when 'x' is positive numbers, 'n' of them when 'n' is given
-.is_positive_numbers <- function(x, n = NULL) {
-  is.numeric(x) && length(x) >= 1 && (is.null(n) || length(x) == n) &&
-    !anyNA(x) && all(x > 0)
-}
-
-# TRUE when 'x' is a non-empty list with unique, non-empty names
-.is_named_list <- function(x) {
-  is.list(x) && length(x) > 0 && !is.null(names(x)) &&
-    .is_unique_strings(names(x))
-}
 
 # The default Gamma prior (shape, rate) of sigma
 .motive_sigma_default <- c(shape = 3, rate = 3)
@@ -171,7 +155,14 @@ motive_priors <- function(alpha = NULL, mu = NULL,
     if (!is.null(priors$mu[[modality]])) {
       return(priors$mu[[modality]])
     }
-    .motive_tune_mu(colSums(counts[[modality]]), k[[modality]], modality)
+    # Each sample's total divided by the number of signatures: a rough
+    # exposure per signature
+    .tune_mu(
+      colSums(counts[[modality]]) / k[[modality]],
+      what = paste0(" for modality '", modality, "'"),
+      hint = paste0("motive_priors(mu = list(", modality,
+                    " = c(shape, scale)))")
+    )
   })
   sigma <- lapply(modalities, function(modality) {
     if (!is.list(priors$sigma)) {
@@ -186,89 +177,7 @@ motive_priors <- function(alpha = NULL, mu = NULL,
   return(list(alpha = alpha, mu = mu, sigma = sigma, lkj = priors$lkj))
 }
 
-# Shape and scale of an inverse-Gamma prior for the mean exposure of the
-# signatures of 'modality', from each sample's total count 'totals' and the
-# number of signatures 'k': the inverse-Gamma whose quartiles best match
-# those of totals / k, by least squares (as the research code did, but on
-# the exposure scale and optimized on the log scale)
-.motive_tune_mu <- function(totals, k, modality) {
-  fail <- function() {
-    stop(
-      "Could not tune the prior of 'mu' for modality '", modality, "'. ",
-      "Set it with motive_priors(mu = list(", modality,
-      " = c(shape, scale)))."
-    )
-  }
-  x <- totals / k
-  if (length(unique(x)) < 3) {
-    fail()
-  }
-  p <- c(0.25, 0.5, 0.75)
-  observed <- stats::quantile(x, p, names = FALSE)
-  # Inverse-Gamma quantiles: scale / qgamma(1 - p, shape)
-  ssr <- function(par) {
-    sum((exp(par[2]) / stats::qgamma(1 - p, exp(par[1])) - observed)^2)
-  }
-  # Start where the inverse-Gamma's median is x's median
-  start <- c(log(2), log(stats::median(x) * stats::qgamma(0.5, 2)))
-  fit <- tryCatch(stats::optim(start, ssr, method = "BFGS"),
-                  error = function(e) NULL)
-  if (is.null(fit) || fit$convergence != 0 || !all(is.finite(fit$par))) {
-    fail()
-  }
-  return(c(shape = exp(fit$par[1]), scale = exp(fit$par[2])))
-}
-
 # Data ---------------------------------------------------------------------
-
-# Check that every table of 'tables' (motifs x samples, named by modality)
-# holds counts of exactly the samples 'samples', put their columns in that
-# order, and drop samples with no mutations in any table, with a message
-# when 'verbose'. Returns list(counts, dropped).
-.motive_align_counts <- function(tables, samples, verbose = TRUE) {
-  for (modality in names(tables)) {
-    table <- tables[[modality]]
-    columns <- colnames(table)
-    missing <- setdiff(samples, columns)
-    extra <- setdiff(columns, samples)
-    if (length(missing) > 0 || length(extra) > 0 ||
-          anyDuplicated(columns) > 0) {
-      stop(
-        "The count table '", modality, "' doesn't have the same samples as ",
-        "the musica object (missing: ",
-        if (length(missing) > 0) .head_items(missing) else "none",
-        "; extra: ",
-        if (length(extra) > 0) .head_items(extra) else "none", ")."
-      )
-    }
-    if (nrow(table) < 2) {
-      stop("The count table '", modality, "' must have at least two motifs.")
-    }
-    if (anyNA(table) || any(table < 0) || any(table != round(table))) {
-      stop("The count table '", modality, "' must hold non-negative whole ",
-           "numbers.")
-    }
-    tables[[modality]] <- table[, samples, drop = FALSE]
-  }
-
-  totals <- Reduce(`+`, lapply(tables, colSums))
-  dropped <- samples[totals == 0]
-  if (length(dropped) > 0 && verbose) {
-    message(
-      length(dropped),
-      if (length(dropped) == 1) " sample has" else " samples have",
-      " no mutations in any fitted modality and ",
-      if (length(dropped) == 1) "was" else "were", " dropped: ",
-      .head_items(dropped, end = ".")
-    )
-  }
-  keep <- samples[totals > 0]
-  if (length(keep) < 2) {
-    stop("MOTIVE needs at least two samples with mutations.")
-  }
-  tables <- lapply(tables, function(table) table[, keep, drop = FALSE])
-  return(list(counts = tables, dropped = dropped))
-}
 
 # The data list for inst/stan/motive.stan from 'counts' (motifs x samples
 # tables named by modality, same samples), 'k' (signatures per modality)
@@ -296,43 +205,6 @@ motive_priors <- function(alpha = NULL, mu = NULL,
   ))
 }
 
-# Running Stan -------------------------------------------------------------
-
-# TRUE when 'x' is one whole number of at least 1
-.is_count <- function(x) {
-  is.numeric(x) && length(x) == 1 && !is.na(x) && x >= 1 && x == round(x)
-}
-
-# Defaults of motive()'s 'control' argument
-.motive_control_defaults <- function() {
-  list(adapt_delta = 0.9, max_treedepth = 10, rhat_threshold = 1.05,
-       pool_threshold = 0.9, probs = c(0.025, 0.975),
-       advi_algorithm = "meanfield", advi_iter = 10000)
-}
-
-# Names of the entries of 'control' (merged with the defaults) whose values
-# are invalid
-.invalid_control <- function(control) {
-  whole <- .is_count
-  in_range <- function(x, lower, upper) {
-    is.numeric(x) && length(x) == 1 && !is.na(x) && x > lower && x <= upper
-  }
-  valid <- c(
-    adapt_delta = in_range(control$adapt_delta, 0, 1) &&
-      control$adapt_delta < 1,
-    max_treedepth = whole(control$max_treedepth),
-    rhat_threshold = in_range(control$rhat_threshold, 1 - 1e-12, Inf),
-    pool_threshold = in_range(control$pool_threshold, 0, 1),
-    probs = is.numeric(control$probs) && length(control$probs) == 2 &&
-      !anyNA(control$probs) && all(control$probs >= 0 & control$probs <= 1) &&
-      control$probs[1] < control$probs[2],
-    advi_algorithm = .is_single_string(control$advi_algorithm) &&
-      control$advi_algorithm %in% c("meanfield", "fullrank"),
-    advi_iter = whole(control$advi_iter)
-  )
-  return(names(valid)[!valid])
-}
-
 # Initial values of each chain: the identity correlation (as in the research
 # run) and 'mu' near each signature's prior median, with one jitter per
 # chain. rstan draws the other parameters at random.
@@ -348,108 +220,97 @@ motive_priors <- function(alpha = NULL, mu = NULL,
   }))
 }
 
-# rstan's R-hat, ESS and divergence warnings are computed across chains
-# before their signatures are aligned, and count the constant diagonal of
-# the correlation, so motive() reports its own diagnostics instead
-.muffle_rstan_warnings <- function(expr) {
-  pattern <- "R-hat|Effective Samples Size|divergent transitions|pairs\\(\\)"
-  withCallingHandlers(expr, warning = function(w) {
-    if (grepl(pattern, conditionMessage(w))) {
-      invokeRestart("muffleWarning")
-    }
-  })
+# Chains -------------------------------------------------------------------
+
+# The joint labels ("SBS96:Signature1", ...) of 'k', signatures per
+# modality named by modality
+.motive_labels <- function(k) {
+  unlist(lapply(names(k), function(modality) {
+    paste0(modality, ":Signature", seq_len(k[[modality]]))
+  }), use.names = FALSE)
 }
 
-# Quantities left out of the saved draws, to keep fits small
-.motive_excluded_pars <- c("Z", "psi_free", "L")
-
-# Fit the model: one rstan::sampling() call for NUTS, or one rstan::vb() call
-# per run for ADVI (a list of list(fit, seconds), 'fit' being the error when
-# a run failed)
-.motive_run <- function(data, algorithm, inits, chains, iter_warmup,
-                        iter_sampling, cores, seed, control, verbose) {
-  refresh <- if (verbose) {
-    max(1, floor((iter_warmup + iter_sampling) / 10))
-  } else {
-    0
+# A chain from 'values', a draws x quantities matrix of one chain or ADVI run
+# with rstan's column names (psi[q], lambda[j,n], mu[j], sigma[j],
+# correlation[i,j], log_lik and lp__). 'motifs' is a list of motif names and
+# 'k' the signatures, both named by modality; 'samples' are the samples fitted.
+.motive_chain_from_values <- function(values, k, motifs, samples,
+                                      has_lp = TRUE) {
+  n_draws <- nrow(values)
+  n_samples <- length(samples)
+  modalities <- names(k)
+  labels <- .motive_labels(k)
+  n_signatures <- length(labels)
+  columns <- function(name, ...) {
+    index <- expand.grid(..., KEEP.OUT.ATTRS = FALSE)
+    values[, paste0(name, "[", do.call(paste, c(index, sep = ",")), "]"),
+      drop = FALSE
+    ]
   }
-  if (algorithm == "nuts") {
-    return(.muffle_rstan_warnings(rstan::sampling(
-      stanmodels$motive, data = data, chains = chains,
-      iter = iter_warmup + iter_sampling, warmup = iter_warmup,
-      cores = cores, seed = seed, init = inits,
-      control = list(adapt_delta = control$adapt_delta,
-                     max_treedepth = control$max_treedepth),
-      pars = .motive_excluded_pars, include = FALSE, refresh = refresh,
-      show_messages = verbose
-    )))
-  }
-  lapply(seq_len(chains), function(i) {
-    start <- Sys.time()
-    fit <- tryCatch(.muffle_rstan_warnings(rstan::vb(
-      stanmodels$motive, data = data, seed = seed + i - 1,
-      init = inits[[i]], algorithm = control$advi_algorithm,
-      iter = control$advi_iter, output_samples = iter_sampling,
-      pars = .motive_excluded_pars, include = FALSE, refresh = refresh
-    )), error = function(e) e)
-    list(fit = fit,
-         seconds = as.numeric(difftime(Sys.time(), start, units = "secs")))
-  })
-}
 
-# A draws x quantities matrix from an iterations x chains x quantities array
-.chain_values <- function(values, chain) {
-  matrix(values[, chain, , drop = FALSE], nrow = dim(values)[1],
-         dimnames = list(NULL, dimnames(values)[[3]]))
-}
+  lambda <- array(columns("lambda", seq_len(n_signatures),
+                          seq_len(n_samples)),
+                  c(n_draws, n_signatures, n_samples))
+  correlation <- array(columns("correlation", seq_len(n_signatures),
+                               seq_len(n_signatures)),
+                       c(n_draws, n_signatures, n_signatures),
+                       list(NULL, labels, labels))
+  psi <- columns("psi", seq_len(sum(k * lengths(motifs[modalities]))))
 
-# The first columns of diagnostics$per_chain for NUTS: one row per chain
-# 1..'chains'. 'returned' are the IDs of the chains that returned draws, and
-# 'fit_chains', 'seconds' and 'sampler' (rstan's sampler parameters) are in
-# that order. Chains that returned nothing are marked as failed.
-.nuts_per_chain <- function(returned, chains, fit_chains, seconds, sampler,
-                            max_treedepth) {
-  per_chain <- data.frame(
-    chain = seq_len(chains),
-    status = "Sampling failed for this chain; see Stan's messages.",
-    seconds = NA_real_, mean_lp = NA_real_, amlp = NA_real_,
-    max_rhat = NA_real_, n_divergent = NA_real_, n_max_treedepth = NA_real_,
-    stringsAsFactors = FALSE
-  )
-  per_chain$status[returned] <- "ok"
-  per_chain$seconds[returned] <- seconds
-  per_chain$mean_lp[returned] <- vapply(fit_chains, function(x) {
-    mean(x$lp)
-  }, numeric(1))
-  per_chain$amlp[returned] <- vapply(fit_chains, function(x) {
-    .amlp(x$log_lik)
-  }, numeric(1))
-  per_chain$max_rhat[returned] <- vapply(fit_chains, .chain_max_rhat,
-                                         numeric(1))
-  per_chain$n_divergent[returned] <- vapply(sampler, function(x) {
-    sum(x[, "divergent__"])
-  }, numeric(1))
-  per_chain$n_max_treedepth[returned] <- vapply(sampler, function(x) {
-    sum(x[, "treedepth__"] >= max_treedepth)
-  }, numeric(1))
-  return(per_chain)
-}
-
-# diagnostics$lp_trace for NUTS: lp__ at every iteration of every chain
-# that returned draws, warmup included. 'returned' are Stan's chain IDs, in
-# the order of the fit's chains.
-.nuts_lp_trace <- function(fits, returned, iter_warmup) {
-  lp <- rstan::get_logposterior(fits, inc_warmup = TRUE)
-  traces <- lapply(seq_along(returned), function(i) {
-    n <- length(lp[[i]])
-    data.frame(
-      chain = rep(returned[i], n), iteration = seq_len(n),
-      warmup = seq_len(n) <= iter_warmup, lp = as.numeric(lp[[i]])
+  signatures <- list()
+  exposures <- list()
+  joint_start <- 0
+  psi_start <- 0
+  for (modality in modalities) {
+    n_motifs <- length(motifs[[modality]])
+    n_k <- k[[modality]]
+    signature_names <- paste0("Signature", seq_len(n_k))
+    signatures[[modality]] <- array(
+      psi[, psi_start + seq_len(n_motifs * n_k)],
+      c(n_draws, n_motifs, n_k),
+      list(NULL, motifs[[modality]], signature_names)
     )
-  })
-  trace <- do.call(rbind, traces)
-  rownames(trace) <- NULL
-  return(trace)
+    exposures[[modality]] <- array(
+      lambda[, joint_start + seq_len(n_k), , drop = FALSE],
+      c(n_draws, n_k, n_samples),
+      list(NULL, signature_names, samples)
+    )
+    psi_start <- psi_start + n_motifs * n_k
+    joint_start <- joint_start + n_k
+  }
+
+  mu <- columns("mu", seq_len(n_signatures))
+  sigma <- columns("sigma", seq_len(n_signatures))
+  dimnames(mu) <- dimnames(sigma) <- list(NULL, labels)
+  return(list(
+    lp = if (has_lp) values[, "lp__"] else rep(NA_real_, n_draws),
+    log_lik = values[, "log_lik"],
+    signatures = signatures, exposures = exposures,
+    joint = list(correlation = correlation, mu = mu, sigma = sigma),
+    square = "correlation"
+  ))
+}
+
+# The matcher (see multimodal_inference_MCMC.R) of MOTIVE: each modality's
+# signatures are matched on their own, one to one, and the joint labels run
+# over the modalities' signatures in turn. 'score' is the mean cosine
+# similarity of the matched signatures of each modality.
+.motive_matcher <- function(reference, estimate) {
+  matches <- lapply(
+    stats::setNames(nm = names(reference$signatures)),
+    function(modality) {
+      .match_signatures(reference$signatures[[modality]],
+                        estimate$signatures[[modality]])
+    }
+  )
+  permutations <- lapply(matches, `[[`, "permutation")
+  sizes <- lengths(permutations, use.names = FALSE)
+  first <- cumsum(sizes) - sizes
+  return(list(
+    permutations = permutations,
+    joint = unlist(permutations, use.names = FALSE) + rep(first, sizes),
+    score = vapply(matches, function(x) mean(x$similarity), numeric(1))
+  ))
 }
 
 # The chains of a fit (NULL for failed ones), NUTS chains aligned within
@@ -474,7 +335,8 @@ motive_priors <- function(alpha = NULL, mu = NULL,
     fit_chains <- lapply(seq_along(returned), function(i) {
       .motive_chain_from_values(.chain_values(values, i), k, motifs, samples)
     })
-    fit_chains <- lapply(fit_chains, .align_within_chain)
+    fit_chains <- lapply(fit_chains, .align_within_chain,
+                         matcher = .motive_matcher)
     sampler <- rstan::get_sampler_params(fits, inc_warmup = FALSE)
     per_chain <- .nuts_per_chain(
       returned, chains, fit_chains,
@@ -568,48 +430,6 @@ motive_priors <- function(alpha = NULL, mu = NULL,
   return(stats::setNames(as.integer(k), modality))
 }
 
-# Check motive()'s settings. Returns the priors, checked again with
-# motive_priors(), and 'control' merged with its defaults.
-.motive_check_settings <- function(chains, iter_warmup, iter_sampling, cores,
-                                   seed, keep_draws, overwrite, verbose,
-                                   result_name, model_id, priors, control,
-                                   save_fit) {
-  counts_args <- list(chains = chains, iter_warmup = iter_warmup,
-                      iter_sampling = iter_sampling, cores = cores)
-  for (arg in names(counts_args)) {
-    if (!.is_count(counts_args[[arg]])) {
-      stop("'", arg, "' must be one whole number of at least 1.")
-    }
-  }
-  # Stan needs a non-negative 32-bit seed; ADVI run i uses seed + i - 1
-  max_seed <- .Machine$integer.max - chains + 1
-  if (!is.numeric(seed) || length(seed) != 1 || is.na(seed) ||
-        seed != round(seed) || seed < 0 || seed > max_seed) {
-    stop("'seed' must be one whole number from 0 to ", max_seed, ".")
-  }
-  flags <- list(keep_draws = keep_draws, overwrite = overwrite,
-                verbose = verbose)
-  for (arg in names(flags)) {
-    if (!isTRUE(flags[[arg]]) && !isFALSE(flags[[arg]])) {
-      stop("'", arg, "' must be TRUE or FALSE.")
-    }
-  }
-  if (!.is_single_string(result_name)) {
-    stop("'result_name' must be a single non-empty string.")
-  }
-  if (!is.null(model_id) && !.is_single_string(model_id)) {
-    stop("'model_id' must be NULL or a single non-empty string.")
-  }
-  if (!is.null(save_fit) &&
-        (!.is_single_string(save_fit) || !dir.exists(dirname(save_fit)) ||
-           file.exists(save_fit))) {
-    stop("'save_fit' must be the path of a new file in an existing ",
-         "directory.")
-  }
-  return(list(priors = .motive_check_priors(priors),
-              control = .motive_check_control(control)))
-}
-
 # 'priors' checked again with motive_priors(), in case the list was edited
 # by hand
 .motive_check_priors <- function(priors) {
@@ -621,81 +441,6 @@ motive_priors <- function(alpha = NULL, mu = NULL,
     stop("'priors' must be made with motive_priors(): ", conditionMessage(e),
          call. = FALSE)
   })
-}
-
-# 'control' merged with its defaults, after checking its names and values
-.motive_check_control <- function(control) {
-  defaults <- .motive_control_defaults()
-  if (!is.list(control) ||
-        (length(control) > 0 && !.all_named(control)) ||
-        !all(names(control) %in% names(defaults))) {
-    unknown <- setdiff(names(control), names(defaults))
-    stop(
-      "Unknown 'control' entries: ",
-      if (length(unknown) > 0) .head_items(unknown) else "unnamed entries",
-      ". Valid entries: ", paste(names(defaults), collapse = ", "), "."
-    )
-  }
-  control <- utils::modifyList(defaults, control)
-  invalid <- .invalid_control(control)
-  if (length(invalid) > 0) {
-    stop("Invalid 'control' entries: ", paste(invalid, collapse = ", "),
-         ". See ?motive for the valid values.")
-  }
-  return(control)
-}
-
-# Results ------------------------------------------------------------------
-
-# diagnostics$per_chain, and for NUTS diagnostics$per_parameter and
-# diagnostics$lp_trace, from the selected chains; warns about divergences
-# and high R-hat in the kept draws
-.motive_diagnostics <- function(selected, algorithm, control,
-                                lp_trace = NULL) {
-  per_chain <- selected$per_chain[, c(
-    "chain", "status", "seconds", "mean_lp", "amlp", "max_rhat",
-    "n_divergent", "n_max_treedepth", "borda", "agrees", "kept", "reference"
-  )]
-  rownames(per_chain) <- NULL
-  diagnostics <- list(per_chain = per_chain)
-  if (algorithm != "nuts") {
-    return(diagnostics)
-  }
-  diagnostics$per_parameter <- .per_parameter(selected$chains)
-  diagnostics$lp_trace <- lp_trace
-  divergent <- sum(per_chain$n_divergent[per_chain$kept])
-  if (divergent > 0) {
-    warning(divergent, " divergent transitions in the kept chains. ",
-            "Consider raising control$adapt_delta.", call. = FALSE)
-  }
-  high_rhat <- sum(diagnostics$per_parameter$rhat > control$rhat_threshold,
-                   na.rm = TRUE)
-  if (high_rhat > 0) {
-    warning(high_rhat, " parameters have R-hat above ",
-            control$rhat_threshold, " in the kept draws.", call. = FALSE)
-  }
-  return(diagnostics)
-}
-
-# The draws slot (ADR 0008) from a pooled chain
-.motive_draws <- function(pooled) {
-  modality_draws <- lapply(names(pooled$signatures), function(m) {
-    S4Vectors::SimpleList(list(signatures = pooled$signatures[[m]],
-                               exposures = pooled$exposures[[m]]))
-  })
-  names(modality_draws) <- names(pooled$signatures)
-  S4Vectors::SimpleList(list(
-    chain = pooled$chain,
-    joint = S4Vectors::SimpleList(pooled[c("correlation", "mu", "sigma")]),
-    modality = S4Vectors::SimpleList(modality_draws)
-  ))
-}
-
-# Versions of musicatk and of the Stan interface used, for fit_settings
-.motive_versions <- function() {
-  c(musicatk = as.character(utils::packageVersion("musicatk")),
-    rstan = as.character(utils::packageVersion("rstan")),
-    StanHeaders = as.character(utils::packageVersion("StanHeaders")))
 }
 
 # motive() -----------------------------------------------------------------
@@ -846,15 +591,14 @@ motive <- function(musica, modality, num_signatures,
   k <- .motive_check_inputs(musica, modality, num_signatures)
   algorithm <- match.arg(algorithm)
   chain_selection <- match.arg(chain_selection)
-  settings <- .motive_check_settings(
+  control <- .check_fit_settings(
     chains = chains, iter_warmup = iter_warmup, iter_sampling = iter_sampling,
     cores = cores, seed = seed, keep_draws = keep_draws,
     overwrite = overwrite, verbose = verbose, result_name = result_name,
-    model_id = model_id, priors = priors, control = control,
-    save_fit = save_fit
+    model_id = model_id, control = control, save_fit = save_fit,
+    fitter = "motive"
   )
-  priors <- settings$priors
-  control <- settings$control
+  priors <- .motive_check_priors(priors)
   if (is.null(model_id)) {
     model_id <- paste0("motive_", paste(k, collapse = "_"))
   }
@@ -869,8 +613,8 @@ motive <- function(musica, modality, num_signatures,
     .extract_count_table(musica, m)
   })
   names(count_tables) <- modality
-  aligned <- .motive_align_counts(count_tables, sample_names(musica),
-                                  verbose = verbose)
+  aligned <- .align_counts(count_tables, sample_names(musica),
+                           model = "MOTIVE", verbose = verbose)
   counts <- aligned$counts
   resolved <- .motive_resolve_priors(priors, counts, k)
   data <- .motive_stan_data(counts, k, resolved)
@@ -878,8 +622,9 @@ motive <- function(musica, modality, num_signatures,
 
   # Fit, then save Stan's output before anything else can fail
   start <- Sys.time()
-  fits <- .motive_run(data, algorithm, inits, chains, iter_warmup,
-                      iter_sampling, cores, seed, control, verbose)
+  fits <- .stan_run(stanmodels$motive, data, algorithm, inits, chains,
+                    iter_warmup, iter_sampling, cores, seed, control,
+                    verbose)
   runtime <- as.numeric(difftime(Sys.time(), start, units = "secs"))
   if (!is.null(save_fit)) {
     saveRDS(if (algorithm == "nuts") fits else lapply(fits, `[[`, "fit"),
@@ -895,18 +640,19 @@ motive <- function(musica, modality, num_signatures,
   # take hundreds of MB
   rm(fits)
   selected <- .select_chains(extracted$chains, extracted$per_chain,
-                             algorithm, chain_selection, control)
+                             algorithm, chain_selection, control,
+                             .motive_matcher)
   rm(extracted)
   pooled <- .pool_chains(selected$chains, selected$kept)
-  summary <- .motive_summaries(pooled, control$probs)
-  diagnostics <- .motive_diagnostics(selected, algorithm, control,
-                                     lp_trace)
+  summary <- .multimodal_summaries(pooled, control$probs)
+  diagnostics <- .multimodal_diagnostics(selected, algorithm, control,
+                                         lp_trace)
   fit_settings <- list(
     engine = "stan", algorithm = algorithm, seed = seed, chains = chains,
     iter_warmup = iter_warmup, iter_sampling = iter_sampling,
     control = control, priors = resolved, chain_selection = chain_selection,
     kept_chains = selected$kept, dropped_samples = aligned$dropped,
-    runtime = runtime, versions = .motive_versions()
+    runtime = runtime, versions = .fit_versions()
   )
 
   musica <- add_multimodal_result(musica, result_name, model_id,
@@ -916,7 +662,11 @@ motive <- function(musica, modality, num_signatures,
     credible_intervals = S4Vectors::SimpleList(summary$intervals),
     diagnostics = S4Vectors::SimpleList(diagnostics),
     fit_settings = fit_settings,
-    draws = if (keep_draws) .motive_draws(pooled) else S4Vectors::SimpleList(),
+    draws = if (keep_draws) {
+      .multimodal_draws(pooled)
+    } else {
+      S4Vectors::SimpleList()
+    },
     overwrite = overwrite
   )
   for (m in modality) {

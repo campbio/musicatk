@@ -118,8 +118,8 @@
   )
 }
 
-# A hand-built chain, in the layout of motive_inference.R, for testing chain
-# selection without Stan: modality A (2 signatures over 4 motifs) and B (1
+# A hand-built chain, in the layout of multimodal_inference_MCMC.R, for testing
+# chain selection without Stan: modality A (2 signatures over 4 motifs) and B (1
 # signature over 3 motifs), 2 samples, 'n' draws scattered around the
 # signatures 'a' (motifs x signatures) and 'b'. 'order' reorders A's
 # signatures, as label switching between chains would.
@@ -154,9 +154,12 @@
     list(
       lp = lp + stats::rnorm(n), log_lik = lp + stats::rnorm(n),
       signatures = signatures, exposures = exposures,
-      mu = array(stats::rgamma(n * 3, 10), c(n, 3), list(NULL, labels)),
-      sigma = array(stats::runif(n * 3), c(n, 3), list(NULL, labels)),
-      correlation = correlation
+      joint = list(
+        correlation = correlation,
+        mu = array(stats::rgamma(n * 3, 10), c(n, 3), list(NULL, labels)),
+        sigma = array(stats::runif(n * 3), c(n, 3), list(NULL, labels))
+      ),
+      square = "correlation"
     )
   })
 }

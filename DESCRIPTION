@@ -121,7 +121,7 @@ Collate:
     'load_data.R'
     'misc_functions.R'
     'motive.R'
-    'motive_inference.R'
+    'multimodal_inference_MCMC.R'
     'musicatk.R'
     'plot_exposures.R'
     'plot_heatmap.R'
