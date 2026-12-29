@@ -487,17 +487,18 @@ motive_priors <- function(alpha = NULL, mu = NULL,
 #' (\code{control$rhat_quantile}) of the split R-hats of all their
 #' quantities exceeds \code{control$rhat_threshold}, so a chain can have a
 #' few quantities above the threshold. When every chain is left out, the
-#' threshold is relaxed to keep the best one, with a warning. A warning also
-#' names any core parameters (\code{mu}, \code{sigma} and
-#' \code{correlation}) above the threshold in the kept draws, as they affect
-#' every sample. The remaining chains are ranked by their mean log posterior
+#' threshold is relaxed to keep the best one, with a warning. The remaining
+#' chains are ranked by their mean log posterior
 #' and by their approximate marginal likelihood (Pritchard et al. 2000),
 #' with the Borda count deciding. For ADVI, the run with the highest
 #' approximate marginal likelihood is kept. With \code{"pool"}, the other
 #' chains whose posterior-mean signatures match the best chain's (an
 #' average matched cosine similarity of at least
 #' \code{control$pool_threshold} in every modality) are aligned to it and
-#' pooled.
+#' pooled. For NUTS, a warning gives the number of quantities whose R-hat is
+#' above the threshold in the kept draws, and another names any core
+#' parameters among them (\code{mu}, \code{sigma} and \code{correlation}),
+#' as these affect every sample.
 #'
 #' \strong{Results.} The result is stored as a multimodal model (see
 #' \linkS4class{multimodal_model}) under \code{model_id}. Each modality's

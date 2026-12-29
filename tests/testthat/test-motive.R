@@ -261,6 +261,13 @@ test_that("a joint array with another third dimension moves on the label", {
 test_that("a chain without exposures passes through every helper", {
   with_exposures <- list(.toy_chain(seed = 1, lp = -90),
                          .toy_chain(seed = 2, order = 2:1))
+  # epsilon, [draw, label, modality], as MOTET will have
+  with_exposures <- lapply(with_exposures, function(x) {
+    labels <- colnames(x$joint$mu)
+    x$joint$epsilon <- array(x$joint$mu, c(20, 3, 2),
+                             list(NULL, labels, c("A", "B")))
+    x
+  })
   # One draw of the first chain, not its reference, has A's labels switched
   in_order <- with_exposures[[1]]
   with_exposures[[1]] <- musicatk:::.permute_chain(
@@ -281,7 +288,18 @@ test_that("a chain without exposures passes through every helper", {
       musicatk:::.motive_matcher
     )
     pooled <- musicatk:::.pool_chains(selected$chains, selected$kept)
+    sampler <- list(cbind(divergent__ = 0, treedepth__ = 3))[c(1, 1)]
+    selected$per_chain <- cbind(
+      musicatk:::.nuts_per_chain(1:2, 2, chains, seconds = c(1, 1),
+                                 sampler = sampler, max_treedepth = 10,
+                                 rhat_quantile = 0.99),
+      selected$per_chain[, c("borda", "agrees", "kept", "reference")]
+    )
+    diagnostics <- suppressWarnings(musicatk:::.multimodal_diagnostics(
+      selected, "nuts", list(rhat_threshold = 1.05)
+    ))
     list(chains = chains, kept = selected$kept, pooled = pooled,
+         diagnostics = diagnostics,
          summary = musicatk:::.multimodal_summaries(pooled, c(0.1, 0.9)),
          draws = musicatk:::.multimodal_draws(pooled),
          scalars = musicatk:::.chain_scalars(pooled),
@@ -300,6 +318,12 @@ test_that("a chain without exposures passes through every helper", {
   expect_identical(bare$pooled$signatures, full$pooled$signatures)
   expect_identical(bare$pooled$joint, full$pooled$joint)
   expect_identical(bare$summary$parameters, full$summary$parameters)
+  expect_named(bare$summary$parameters,
+               c("correlation", "mu", "sigma", "epsilon"))
+  expect_identical(dim(bare$pooled$joint$epsilon), c(40L, 3L, 2L))
+  expect_identical(dim(bare$summary$intervals$epsilon$lower), c(3L, 2L))
+  expect_identical(bare$diagnostics$per_parameter, bare$per_parameter)
+  expect_false(anyNA(bare$diagnostics$per_chain$rhat))
   expect_identical(bare$draws$joint, full$draws$joint)
   in_both <- !startsWith(full$per_parameter$parameter, "exposures")
   expect_equal(as.list(bare$per_parameter),
