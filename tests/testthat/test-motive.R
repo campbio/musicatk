@@ -499,17 +499,16 @@ test_that("high R-hat in the kept draws names the core parameters", {
       max_treedepth = 10, rhat_quantile = 0.99
     )
     control <- list(rhat_threshold = 1.05, pool_threshold = 0.9)
-    selected <- musicatk:::.select_chains(list(chain), per_chain, "nuts",
-                                          "best", control,
-                                          musicatk:::.motive_matcher)
     messages <- character()
-    withCallingHandlers(
-      musicatk:::.multimodal_diagnostics(selected, "nuts", control),
-      warning = function(w) {
-        messages <<- c(messages, conditionMessage(w))
-        invokeRestart("muffleWarning")
-      }
-    )
+    withCallingHandlers({
+      selected <- musicatk:::.select_chains(list(chain), per_chain, "nuts",
+                                            "best", control,
+                                            musicatk:::.motive_matcher)
+      musicatk:::.multimodal_diagnostics(selected, "nuts", control)
+    }, warning = function(w) {
+      messages <<- c(messages, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
     messages
   }
   count <- "1 parameters have R-hat above 1.05 in the kept draws."
@@ -519,11 +518,15 @@ test_that("high R-hat in the kept draws names the core parameters", {
     "1 of these are core parameters (mu[A:Signature1]), which affect every ",
     "sample. Check them with plot_diagnostics(type = \"parameters\")."
   )))
-  # A long list of names is cut
+  # Six of 200 parameters are more than the ignored 1%, so the threshold is
+  # relaxed too. A long list of names is cut.
   chain <- .drifting_chain("mu")
   chain$joint$mu[] <- chain$joint$mu[, 1]
   chain$joint$sigma[] <- chain$joint$mu[, 1]
-  expect_match(warnings_of(chain)[2], fixed = TRUE, paste0(
+  messages <- warnings_of(chain)
+  expect_length(messages, 3)
+  expect_match(messages[1], "No chain had split R-hat below 1.05")
+  expect_match(messages[3], fixed = TRUE, paste0(
     "6 of these are core parameters (mu[A:Signature1], mu[A:Signature2], ",
     "mu[B:Signature1], sigma[A:Signature1], sigma[A:Signature2], ...), which"
   ))

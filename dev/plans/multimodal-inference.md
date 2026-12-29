@@ -1,6 +1,6 @@
 # Spec: shared multimodal inference code, and `motive()`'s R-hat rule
 
-- **Status:** drafted 2026-12-28, awaiting the maintainer's approval.
+- **Status:** drafted 2026-12-28, approved and built the same day.
 - **Issue:** none yet. Follows #312/PR #314 (`motive()`). The first of two
   PRs; `dev/plans/motet.md` (`motet()`) is the second and needs this one
   merged.
