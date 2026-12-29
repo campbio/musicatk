@@ -275,6 +275,24 @@ plot_correlation <- function(musica, model_id, result_name = "result",
   return(NULL)
 }
 
+# The panel label of the chains' split R-hat at the quantile 'rhat_quantile',
+# such as "99th percentile of split R-hat"
+.rhat_label <- function(rhat_quantile) {
+  if (is.null(rhat_quantile)) {
+    return("Split R-hat")
+  }
+  if (rhat_quantile == 1) {
+    return("Largest split R-hat")
+  }
+  percent <- signif(100 * rhat_quantile, 6)
+  ending <- "th"
+  if (percent %in% c(1:3, seq(21, 91, 10), seq(22, 92, 10),
+                     seq(23, 93, 10))) {
+    ending <- c("st", "nd", "rd")[percent %% 10]
+  }
+  return(paste0(format(percent), ending, " percentile of split R-hat"))
+}
+
 # Long data of the columns of 'table' named in 'metrics' (named by their
 # labels), keeping only those that are present and not all NA, then
 # dropping NA values. 'metric' is a factor in the order of 'metrics'.
@@ -305,13 +323,18 @@ plot_correlation <- function(musica, model_id, result_name = "result",
   )
 }
 
-.plot_chain_summaries <- function(per_chain, threshold, model_id) {
+# 'rhat_quantile' is the quantile that per_chain$rhat holds. Models stored
+# before musicatk 2.7.42 have only 'max_rhat', which is plotted instead.
+.plot_chain_summaries <- function(per_chain, threshold, rhat_quantile,
+                                  model_id) {
   per_chain$status <- .chain_status(per_chain)
   per_chain$chain <- factor(per_chain$chain, levels = per_chain$chain)
+  has_rhat <- "rhat" %in% names(per_chain)
+  rhat_label <- .rhat_label(if (has_rhat) rhat_quantile else 1)
   metrics <- c(
     "Mean log posterior" = "mean_lp",
     "Approximate marginal log likelihood" = "amlp",
-    "Largest split R-hat" = "max_rhat",
+    stats::setNames(if (has_rhat) "rhat" else "max_rhat", rhat_label),
     "Divergent transitions" = "n_divergent"
   )
   data <- .long_metrics(per_chain, metrics, c("chain", "status"))
@@ -326,7 +349,6 @@ plot_correlation <- function(musica, model_id, result_name = "result",
     ggplot2::scale_x_discrete(drop = FALSE) +
     ggplot2::scale_colour_manual(values = .status_colors, name = "Status") +
     ggplot2::labs(x = "Chain", y = NULL)
-  rhat_label <- "Largest split R-hat"
   if (!is.null(threshold) && rhat_label %in% data$metric) {
     p <- p + .threshold_line(threshold, rhat_label, levels(data$metric))
   }
@@ -403,11 +425,13 @@ plot_correlation <- function(musica, model_id, result_name = "result",
 #' \code{\link{diagnostics}}:
 #' \itemize{
 #'   \item \code{"chains"}: each chain's mean log posterior, approximate
-#'   marginal log likelihood, largest split R-hat and number of divergent
+#'   marginal log likelihood, split R-hat and number of divergent
 #'   transitions, coloured by whether the chain was kept, not kept or
-#'   failed. A dashed line marks the R-hat threshold used for chain
-#'   selection. Values a fit doesn't have are left out: for ADVI, only the
-#'   approximate marginal log likelihood is shown.
+#'   failed. The split R-hat is the percentile used for chain selection, by
+#'   default the 99th over all parameters, and a dashed line marks the
+#'   threshold it was compared to. For models fitted before musicatk 2.7.42
+#'   it is the largest. Values a fit doesn't have are left out: for ADVI,
+#'   only the approximate marginal log likelihood is shown.
 #'   \item \code{"trace"}: the log posterior (\code{lp__}) at each
 #'   iteration of each chain, with kept chains drawn thicker. Chains that
 #'   stay apart have settled in different modes. Needs a NUTS fit from
@@ -462,7 +486,9 @@ plot_diagnostics <- function(musica, model_id, result_name = "result",
   threshold <- .rhat_threshold(joint)
 
   if (type == "chains") {
-    p <- .plot_chain_summaries(per_chain, threshold, model_id)
+    p <- .plot_chain_summaries(per_chain, threshold,
+                               fit_settings(joint)$control$rhat_quantile,
+                               model_id)
   } else if (type == "trace") {
     if (is.null(diagnostics$lp_trace)) {
       stop(

@@ -45,11 +45,13 @@ Each \code{type} draws one plot from
 \code{\link{diagnostics}}:
 \itemize{
   \item \code{"chains"}: each chain's mean log posterior, approximate
-  marginal log likelihood, largest split R-hat and number of divergent
+  marginal log likelihood, split R-hat and number of divergent
   transitions, coloured by whether the chain was kept, not kept or
-  failed. A dashed line marks the R-hat threshold used for chain
-  selection. Values a fit doesn't have are left out: for ADVI, only the
-  approximate marginal log likelihood is shown.
+  failed. The split R-hat is the percentile used for chain selection, by
+  default the 99th over all parameters, and a dashed line marks the
+  threshold it was compared to. For models fitted before musicatk 2.7.42
+  it is the largest. Values a fit doesn't have are left out: for ADVI,
+  only the approximate marginal log likelihood is shown.
   \item \code{"trace"}: the log posterior (\code{lp__}) at each
   iteration of each chain, with kept chains drawn thicker. Chains that
   stay apart have settled in different modes. Needs a NUTS fit from

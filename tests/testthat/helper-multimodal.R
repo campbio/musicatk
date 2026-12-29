@@ -20,7 +20,8 @@
 # MOTIVE-like: SBS96 (3 signatures) and TOYA (2), correlated
 .toy_motive <- function(musica, model_id = "motive_toy", overwrite = FALSE,
                         draws = S4Vectors::SimpleList(),
-                        diagnostics = NULL, intervals = TRUE) {
+                        diagnostics = NULL, intervals = TRUE,
+                        rhat_quantile = 0.99) {
   utils::data("res", package = "musicatk", envir = environment())
   withr::with_seed(1, {
     samples <- sample_names(musica)
@@ -64,7 +65,7 @@
       },
       fit_settings = list(
         engine = "stan", algorithm = "nuts", seed = 1,
-        control = list(rhat_threshold = 1.05),
+        control = list(rhat_threshold = 1.05, rhat_quantile = rhat_quantile),
         versions = c(musicatk = "2.7.38")
       ),
       draws = draws, overwrite = overwrite
@@ -144,14 +145,15 @@
   per_chain <- data.frame(
     chain = 1:3, status = c("ok", "ok", "Sampling failed."),
     seconds = c(10, 12, NA), mean_lp = c(-100, -120, NA),
-    amlp = c(-90, -95, NA), max_rhat = c(1.01, 1.2, NA),
+    amlp = c(-90, -95, NA), rhat = c(1.005, 1.04, NA),
+    max_rhat = c(1.01, 1.2, NA),
     n_divergent = c(0, 3, NA), n_max_treedepth = c(0, 0, NA),
     borda = c(2, 0, NA), agrees = c(TRUE, NA, NA),
     kept = c(TRUE, FALSE, FALSE), reference = c(TRUE, FALSE, FALSE),
     stringsAsFactors = FALSE
   )
   if (advi) {
-    per_chain[, c("mean_lp", "max_rhat", "n_divergent",
+    per_chain[, c("mean_lp", "rhat", "max_rhat", "n_divergent",
                   "n_max_treedepth")] <- NA_real_
     return(S4Vectors::SimpleList(list(per_chain = per_chain)))
   }

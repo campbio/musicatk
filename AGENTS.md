@@ -38,10 +38,15 @@ visualization. A Shiny GUI in `inst/shiny` exposes the same workflow.
   downstream analysis
 - `R/plot_*.R`, `R/plotting.R`: visualization
 - `R/benchmarking.R`: benchmarking framework
-- `R/motive.R`, `R/motive_inference.R`: `motive()`, the MOTIVE model fitted
-  jointly across modalities with Stan, and its alignment, chain selection
-  and summaries (ADR 0007); results are multimodal models (ADR 0006, 0008)
+- `R/motive.R`: `motive()`, the MOTIVE model fitted jointly across modalities
+  with Stan (ADR 0007); results are multimodal models (ADR 0006, 0008)
+- `R/multimodal_inference_MCMC.R`: the inference code shared by the
+  multimodal Stan models: checking settings, running Stan, alignment, chain
+  selection, summaries and diagnostics. Its header describes the layout of a
+  chain, and the matcher function each model supplies.
 - `inst/stan/motive.stan`: the MOTIVE Stan model
+- `inst/stan/include/`: Stan code shared by the models, included with
+  `#include /include/<file>.stan`
 - `inst/shiny/`: Shiny app, `app.R` plus paired `ui_*.R` / `server_*.R` per
   tab. In scope for agents, under the standards' no-logic-in-the-app rule.
 - `inst/extdata/`: example VCF/MAF/count-table fixtures

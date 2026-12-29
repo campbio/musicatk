@@ -118,8 +118,8 @@
   )
 }
 
-# A hand-built chain, in the layout of motive_inference.R, for testing chain
-# selection without Stan: modality A (2 signatures over 4 motifs) and B (1
+# A hand-built chain, in the layout of multimodal_inference_MCMC.R, for testing
+# chain selection without Stan: modality A (2 signatures over 4 motifs) and B (1
 # signature over 3 motifs), 2 samples, 'n' draws scattered around the
 # signatures 'a' (motifs x signatures) and 'b'. 'order' reorders A's
 # signatures, as label switching between chains would.
@@ -154,9 +154,35 @@
     list(
       lp = lp + stats::rnorm(n), log_lik = lp + stats::rnorm(n),
       signatures = signatures, exposures = exposures,
-      mu = array(stats::rgamma(n * 3, 10), c(n, 3), list(NULL, labels)),
-      sigma = array(stats::runif(n * 3), c(n, 3), list(NULL, labels)),
-      correlation = correlation
+      joint = list(
+        correlation = correlation,
+        mu = array(stats::rgamma(n * 3, 10), c(n, 3), list(NULL, labels)),
+        sigma = array(stats::runif(n * 3), c(n, 3), list(NULL, labels))
+      ),
+      square = "correlation"
     )
   })
+}
+
+# A .toy_chain() of 400 draws with 60 samples, so 200 scalars, of which one
+# drifts and the others have converged: the first exposure of modality A
+# (drift = "exposures") or mu of A's first signature ("mu")
+.drifting_chain <- function(drift, seed = 1, lp = -100) {
+  n <- 400
+  samples <- paste0("s", 1:60)
+  chain <- .toy_chain(n = n, seed = seed, lp = lp)
+  chain$exposures <- withr::with_seed(seed, lapply(
+    chain$exposures, function(x) {
+      dims <- c(n, dim(x)[2], length(samples))
+      array(stats::rgamma(prod(dims), 10), dims,
+            list(NULL, dimnames(x)[[2]], samples))
+    }
+  ))
+  trend <- seq(0, 20, length.out = n)
+  if (drift == "mu") {
+    chain$joint$mu[, 1] <- chain$joint$mu[, 1] + trend
+  } else {
+    chain$exposures$A[, 1, 1] <- chain$exposures$A[, 1, 1] + trend
+  }
+  return(chain)
 }

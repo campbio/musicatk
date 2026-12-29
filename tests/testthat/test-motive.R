@@ -83,14 +83,32 @@ test_that("priors are resolved against the fitted modalities", {
 
 test_that("the mu prior is tuned on the exposure scale", {
   exposures <- withr::with_seed(1, 400 / stats::rgamma(2000, shape = 3))
-  tuned <- musicatk:::.motive_tune_mu(exposures * 2, 2, "SBS96")
+  hint <- "motive_priors(mu = list(SBS96 = c(shape, scale)))"
+  tuned <- musicatk:::.tune_mu(exposures, " for modality 'SBS96'", hint)
   expect_named(tuned, c("shape", "scale"))
   p <- c(0.25, 0.5, 0.75)
   fitted <- tuned[["scale"]] / stats::qgamma(1 - p, tuned[["shape"]])
   expect_equal(fitted, unname(stats::quantile(exposures, p)),
                tolerance = 0.05)
-  expect_error(musicatk:::.motive_tune_mu(rep(100, 20), 2, "SBS96"),
-               regexp = "Could not tune the prior of 'mu' for modality")
+  expect_error(
+    musicatk:::.tune_mu(rep(50, 20), " for modality 'SBS96'", hint),
+    regexp = paste0("Could not tune the prior of 'mu' for modality 'SBS96'. ",
+                    "Set it with ", hint, "."), fixed = TRUE
+  )
+
+  # motive() tunes each modality's prior on its totals divided by its number
+  # of signatures, and names the modality when that fails
+  counts <- list(SBS96 = matrix(exposures * 2, nrow = 1))
+  resolved <- musicatk:::.motive_resolve_priors(motive_priors(), counts,
+                                                c(SBS96 = 2L))
+  expect_equal(resolved$mu$SBS96, tuned)
+  constant <- list(SBS96 = matrix(100, 1, 20))
+  expect_error(
+    musicatk:::.motive_resolve_priors(motive_priors(), constant,
+                                      c(SBS96 = 2L)),
+    regexp = paste0("Could not tune the prior of 'mu' for modality 'SBS96'. ",
+                    "Set it with ", hint, "."), fixed = TRUE
+  )
 })
 
 test_that("count tables are checked, aligned and flattened for Stan", {
@@ -100,7 +118,7 @@ test_that("count tables are checked, aligned and flattened for Stan", {
 
   shuffled <- tables
   shuffled$TOYA <- shuffled$TOYA[, rev(samples)]
-  aligned <- musicatk:::.motive_align_counts(shuffled, samples)
+  aligned <- musicatk:::.align_counts(shuffled, samples, "MOTIVE")
   expect_equal(aligned$counts, tables)
   expect_length(aligned$dropped, 0)
 
@@ -109,7 +127,7 @@ test_that("count tables are checked, aligned and flattened for Stan", {
   empty$SBS96[, 3] <- 0
   empty$TOYA[, 3] <- 0
   expect_message(
-    aligned <- musicatk:::.motive_align_counts(empty, samples),
+    aligned <- musicatk:::.align_counts(empty, samples, "MOTIVE"),
     regexp = "1 sample has no mutations"
   )
   expect_equal(aligned$dropped, samples[3])
@@ -117,25 +135,30 @@ test_that("count tables are checked, aligned and flattened for Stan", {
   # ... but not one with mutations in another modality
   partial <- tables
   partial$TOYA[, 3] <- 0
-  expect_length(musicatk:::.motive_align_counts(partial, samples)$dropped, 0)
+  expect_length(
+    musicatk:::.align_counts(partial, samples, "MOTIVE")$dropped, 0
+  )
 
   missing <- tables
   missing$TOYA <- missing$TOYA[, -1]
-  expect_error(musicatk:::.motive_align_counts(missing, samples),
+  expect_error(musicatk:::.align_counts(missing, samples, "MOTIVE"),
                regexp = paste0("The count table 'TOYA' doesn't have the ",
                                "same samples as the musica object ",
                                "\\(missing: sample1; extra: none\\)"))
   one_motif <- tables
   one_motif$TOYA <- one_motif$TOYA[1, , drop = FALSE]
-  expect_error(musicatk:::.motive_align_counts(one_motif, samples),
+  expect_error(musicatk:::.align_counts(one_motif, samples, "MOTIVE"),
                regexp = "The count table 'TOYA' must have at least two motifs")
   few <- lapply(tables, function(x) {
     x[, -1] <- 0
     x
   })
   expect_error(suppressMessages(
-    musicatk:::.motive_align_counts(few, samples)
+    musicatk:::.align_counts(few, samples, "MOTIVE")
   ), regexp = "MOTIVE needs at least two samples with mutations")
+  expect_error(suppressMessages(
+    musicatk:::.align_counts(few, samples, "OTHER")
+  ), regexp = "OTHER needs at least two samples with mutations")
 
   k <- c(SBS96 = 2L, TOYA = 1L)
   priors <- musicatk:::.motive_resolve_priors(motive_priors(), tables, k)
@@ -190,19 +213,123 @@ test_that(".permute_chain() reorders signatures and joint parameters", {
                                       c("s1", "s2"))),
       B = array(1:2, c(1, 1, 2), list(NULL, "Signature1", c("s1", "s2")))
     ),
-    mu = array(c(10, 20, 30), c(1, 3), list(NULL, labels)),
-    sigma = array(c(1, 2, 3), c(1, 3), list(NULL, labels)),
-    correlation = correlation
+    joint = list(
+      correlation = correlation,
+      mu = array(c(10, 20, 30), c(1, 3), list(NULL, labels)),
+      sigma = array(c(1, 2, 3), c(1, 3), list(NULL, labels))
+    ),
+    square = "correlation"
   )
-  permuted <- musicatk:::.permute_chain(chain, list(A = c(2L, 1L), B = 1L))
+  permuted <- musicatk:::.permute_chain(chain, list(A = c(2L, 1L), B = 1L),
+                                        joint = c(2L, 1L, 3L))
   expect_equal(unname(permuted$signatures$A[1, , ]), cbind(3:4, 1:2))
   expect_equal(dimnames(permuted$signatures$A), dimnames(chain$signatures$A))
   expect_equal(unname(permuted$exposures$A[1, , ]), rbind(c(2, 4), c(1, 3)))
-  expect_equal(unname(permuted$mu[1, ]), c(20, 10, 30))
-  expect_equal(unname(permuted$sigma[1, ]), c(2, 1, 3))
-  expect_equal(unname(permuted$correlation[1, , ]),
+  expect_equal(unname(permuted$joint$mu[1, ]), c(20, 10, 30))
+  expect_equal(unname(permuted$joint$sigma[1, ]), c(2, 1, 3))
+  expect_equal(unname(permuted$joint$correlation[1, , ]),
                matrix(1:9, 3)[c(2, 1, 3), c(2, 1, 3)])
-  expect_equal(dimnames(permuted$correlation), dimnames(correlation))
+  expect_equal(dimnames(permuted$joint$correlation), dimnames(correlation))
+})
+
+test_that("a joint array with another third dimension moves on the label", {
+  # epsilon, [draw, label, modality], as MOTET will have
+  chain <- .toy_chain(n = 3)
+  labels <- colnames(chain$joint$mu)
+  epsilon <- array(seq_len(18), c(3, 3, 2), list(NULL, labels, c("A", "B")))
+  chain$joint$epsilon <- epsilon
+  permuted <- musicatk:::.permute_chain(chain, list(A = c(2L, 1L), B = 1L),
+                                        joint = c(2L, 1L, 3L), draws = 2L)
+  expect_identical(unname(permuted$joint$epsilon[2, , ]),
+                   unname(epsilon[2, c(2, 1, 3), ]))
+  expect_identical(permuted$joint$epsilon[-2, , ], epsilon[-2, , ])
+  expect_identical(dimnames(permuted$joint$epsilon), dimnames(epsilon))
+
+  # Named label first, then the other dimension, with no value left out
+  scalars <- musicatk:::.chain_scalars(chain)
+  expect_identical(scalars[, "epsilon[A:Signature2,B]"],
+                   as.numeric(epsilon[, "A:Signature2", "B"]))
+  expect_length(grep("^epsilon", colnames(scalars)), 6)
+  # ... but only the upper triangle of a square one
+  expect_setequal(grep("^correlation", colnames(scalars), value = TRUE), c(
+    "correlation[A:Signature1,A:Signature2]",
+    "correlation[A:Signature1,B:Signature1]",
+    "correlation[A:Signature2,B:Signature1]"
+  ))
+})
+
+test_that("a chain without exposures passes through every helper", {
+  with_exposures <- list(.toy_chain(seed = 1, lp = -90),
+                         .toy_chain(seed = 2, order = 2:1))
+  # epsilon, [draw, label, modality], as MOTET will have
+  with_exposures <- lapply(with_exposures, function(x) {
+    labels <- colnames(x$joint$mu)
+    x$joint$epsilon <- array(x$joint$mu, c(20, 3, 2),
+                             list(NULL, labels, c("A", "B")))
+    x
+  })
+  # One draw of the first chain, not its reference, has A's labels switched
+  in_order <- with_exposures[[1]]
+  with_exposures[[1]] <- musicatk:::.permute_chain(
+    in_order, list(A = 2:1, B = 1L), c(2L, 1L, 3L),
+    draws = which.min(in_order$lp)
+  )
+  expect_false(identical(with_exposures[[1]], in_order))
+  without <- lapply(with_exposures, function(x) x[names(x) != "exposures"])
+  run <- function(chains) {
+    chains <- lapply(chains, musicatk:::.align_within_chain,
+                     matcher = musicatk:::.motive_matcher)
+    per_chain <- data.frame(chain = 1:2, status = "ok",
+                            mean_lp = c(-90, -100), amlp = c(-90, -100),
+                            rhat = 1)
+    selected <- musicatk:::.select_chains(
+      chains, per_chain, "nuts", "pool",
+      list(rhat_threshold = 1.05, pool_threshold = 0.9),
+      musicatk:::.motive_matcher
+    )
+    pooled <- musicatk:::.pool_chains(selected$chains, selected$kept)
+    sampler <- list(cbind(divergent__ = 0, treedepth__ = 3))[c(1, 1)]
+    selected$per_chain <- cbind(
+      musicatk:::.nuts_per_chain(1:2, 2, chains, seconds = c(1, 1),
+                                 sampler = sampler, max_treedepth = 10,
+                                 rhat_quantile = 0.99),
+      selected$per_chain[, c("borda", "agrees", "kept", "reference")]
+    )
+    diagnostics <- suppressWarnings(musicatk:::.multimodal_diagnostics(
+      selected, "nuts", list(rhat_threshold = 1.05)
+    ))
+    list(chains = chains, kept = selected$kept, pooled = pooled,
+         diagnostics = diagnostics,
+         summary = musicatk:::.multimodal_summaries(pooled, c(0.1, 0.9)),
+         draws = musicatk:::.multimodal_draws(pooled),
+         scalars = musicatk:::.chain_scalars(pooled),
+         rhat = musicatk:::.chain_rhat(pooled, 0.99),
+         per_parameter = musicatk:::.per_parameter(selected$chains))
+  }
+  full <- run(with_exposures)
+  bare <- run(without)
+  expect_identical(bare$kept, 1:2)
+  expect_null(bare$pooled$exposures)
+  expect_null(bare$summary$exposures)
+  expect_named(bare$summary$model_intervals$A, "signatures")
+  expect_named(bare$draws$modality$A, "signatures")
+  expect_false(any(startsWith(colnames(bare$scalars), "exposures")))
+  # Everything else is what it is with the exposures
+  expect_identical(bare$pooled$signatures, full$pooled$signatures)
+  expect_identical(bare$pooled$joint, full$pooled$joint)
+  expect_identical(bare$summary$parameters, full$summary$parameters)
+  expect_named(bare$summary$parameters,
+               c("correlation", "mu", "sigma", "epsilon"))
+  expect_identical(dim(bare$pooled$joint$epsilon), c(40L, 3L, 2L))
+  expect_identical(dim(bare$summary$intervals$epsilon$lower), c(3L, 2L))
+  expect_identical(bare$diagnostics$per_parameter, bare$per_parameter)
+  expect_false(anyNA(bare$diagnostics$per_chain$rhat))
+  expect_identical(bare$draws$joint, full$draws$joint)
+  in_both <- !startsWith(full$per_parameter$parameter, "exposures")
+  expect_equal(as.list(bare$per_parameter),
+               as.list(full$per_parameter[in_both, ]))
+  # The switched draw was put back, and its joint parameters with it
+  expect_equal(full$chains[[1]], in_order)
 })
 
 test_that(".amlp() is the Pritchard et al. approximation", {
@@ -216,7 +343,7 @@ test_that(".amlp() is the Pritchard et al. approximation", {
 test_that("the best chain survives the R-hat filter and wins the Borda count", {
   per_chain <- data.frame(
     chain = 1:4, status = "ok", mean_lp = c(-10, -12, -11, -9),
-    amlp = c(-20, -19, -25, -30), max_rhat = c(1.01, 1.02, 1.03, 1.2)
+    amlp = c(-20, -19, -25, -30), rhat = c(1.01, 1.02, 1.03, 1.2)
   )
   best <- musicatk:::.best_chain(per_chain, "nuts", 1.05)
   # Chain 4 fails R-hat; among 1-3, mean_lp ranks 1, 3, 2 (points 2, 0, 1)
@@ -228,7 +355,7 @@ test_that("the best chain survives the R-hat filter and wins the Borda count", {
 
   # A tie goes to the higher mean_lp, then the lower chain number
   tie <- data.frame(chain = 1:2, status = "ok", mean_lp = c(-11, -10),
-                    amlp = c(-19, -20), max_rhat = c(1, 1))
+                    amlp = c(-19, -20), rhat = c(1, 1))
   expect_equal(musicatk:::.best_chain(tie, "nuts", 1.05)$per_chain$reference,
                c(FALSE, TRUE))
   tie$mean_lp <- c(-10, -10)
@@ -238,10 +365,11 @@ test_that("the best chain survives the R-hat filter and wins the Borda count", {
 
   # When every chain fails, the threshold is relaxed so one survives
   all_fail <- per_chain
-  all_fail$max_rhat <- c(1.3, 1.1, 1.2, 1.4)
+  all_fail$rhat <- c(1.3, 1.1, 1.2, 1.4)
   expect_warning(
     relaxed <- musicatk:::.best_chain(all_fail, "nuts", 1.05),
-    regexp = "No chain had split R-hat below 1.05; using 1.1"
+    regexp = paste0("No chain had split R-hat below 1.05; using 1.1, ",
+                    "the smallest of any chain")
   )
   expect_equal(relaxed$threshold, 1.1)
   expect_equal(relaxed$survivors, 2L)
@@ -252,12 +380,12 @@ test_that("the best chain survives the R-hat filter and wins the Borda count", {
   failed$status[1] <- "Error: no draws"
   failed$mean_lp[1] <- NA
   failed$amlp[1] <- NA
-  failed$max_rhat[1] <- NA
+  failed$rhat[1] <- NA
   expect_equal(musicatk:::.best_chain(failed, "nuts", 1.05)$survivors, 2:3)
 
   # ADVI: the highest amlp among successful runs
   advi <- data.frame(chain = 1:3, status = c("ok", "ok", "Error: failed"),
-                     mean_lp = NA, amlp = c(-20, -19, NA), max_rhat = NA)
+                     mean_lp = NA, amlp = c(-20, -19, NA), rhat = NA)
   best <- musicatk:::.best_chain(advi, "advi", 1.05)
   expect_equal(best$per_chain$reference, c(FALSE, TRUE, FALSE))
   expect_equal(best$survivors, 1:2)
@@ -267,15 +395,32 @@ test_that("the best chain survives the R-hat filter and wins the Borda count", {
 test_that("chains agree when their matched signatures are similar enough", {
   reference <- list(A = diag(3) + 0.05, B = cbind(c(1, 0.1)))
   close <- list(A = (diag(3) + 0.05)[, c(2, 3, 1)], B = cbind(c(0.9, 0.2)))
-  agreement <- musicatk:::.chain_agreement(reference, close, 0.9)
-  expect_true(agreement$agrees)
-  expect_equal(agreement$permutations$A, c(3L, 1L, 2L))
-  expect_named(agreement$similarity, c("A", "B"))
-  threshold <- min(agreement$similarity)
-  expect_true(musicatk:::.chain_agreement(reference, close,
-                                          threshold - 1e-6)$agrees)
-  expect_false(musicatk:::.chain_agreement(reference, close,
-                                           threshold + 1e-6)$agrees)
+  match <- musicatk:::.motive_matcher(list(signatures = reference),
+                                      list(signatures = close))
+  expect_true(all(match$score >= 0.9))
+  expect_equal(match$permutations, list(A = c(3L, 1L, 2L), B = 1L))
+  # The joint labels run over A's signatures, then B's
+  expect_equal(match$joint, c(3L, 1L, 2L, 4L))
+  expect_named(match$score, c("A", "B"))
+
+  # Whether a chain is pooled turns on the lowest score
+  chains <- list(.toy_chain(seed = 1, lp = -90),
+                 .toy_chain(seed = 2, b = cbind(c(0.3, 0.5, 0.2))))
+  per_chain <- data.frame(chain = 1:2, status = "ok", mean_lp = c(-90, -100),
+                          amlp = c(-90, -100), rhat = 1)
+  score <- musicatk:::.motive_matcher(
+    musicatk:::.chain_point(chains[[1]]), musicatk:::.chain_point(chains[[2]])
+  )$score
+  expect_lt(score[["B"]], score[["A"]])
+  agrees_at <- function(threshold) {
+    musicatk:::.select_chains(
+      chains, per_chain, "nuts", "pool",
+      list(rhat_threshold = 1.05, pool_threshold = threshold),
+      musicatk:::.motive_matcher
+    )$per_chain$agrees[2]
+  }
+  expect_true(agrees_at(min(score) - 1e-6))
+  expect_false(agrees_at(min(score) + 1e-6))
 })
 
 test_that("NUTS chains keep Stan's chain IDs when one fails", {
@@ -286,7 +431,8 @@ test_that("NUTS chains keep Stan's chain IDs when one fails", {
   )
   # Chain 2 of 3 failed: the fit holds chains 1 and 3
   per_chain <- musicatk:::.nuts_per_chain(c(1L, 3L), 3, chains,
-    seconds = c(5, 6), sampler = sampler, max_treedepth = 10
+    seconds = c(5, 6), sampler = sampler, max_treedepth = 10,
+    rhat_quantile = 0.99
   )
   expect_identical(per_chain$chain, 1:3)
   expect_identical(per_chain$status[c(1, 3)], c("ok", "ok"))
@@ -297,6 +443,93 @@ test_that("NUTS chains keep Stan's chain IDs when one fails", {
   expect_equal(per_chain$mean_lp[3], mean(chains[[2]]$lp))
   expect_true(is.na(per_chain$amlp[2]))
   expect_false(is.na(per_chain$max_rhat[3]))
+  expect_identical(is.na(per_chain$rhat), c(FALSE, TRUE, FALSE))
+})
+
+test_that(".chain_rhat() takes a quantile of the split R-hats", {
+  chain <- .drifting_chain("exposures")
+  expect_gte(ncol(musicatk:::.chain_scalars(chain)), 101)
+  rhat <- musicatk:::.chain_rhat(chain, 0.99)
+  expect_named(rhat, c("rhat", "max_rhat"))
+  # The one drifting scalar is in the ignored 1%, but still in the maximum
+  expect_lt(rhat[["rhat"]], 1.05)
+  expect_gt(rhat[["max_rhat"]], 1.05)
+  # At 1 the rule is the maximum, exactly
+  at_1 <- musicatk:::.chain_rhat(chain, 1)
+  expect_identical(at_1[["rhat"]], at_1[["max_rhat"]])
+  expect_identical(at_1[["max_rhat"]], rhat[["max_rhat"]])
+
+  # Constant quantities have no R-hat and don't count towards the quantile
+  values <- apply(musicatk:::.chain_scalars(chain), 2, posterior::rhat)
+  expect_true(anyNA(values))
+  expect_equal(rhat[["rhat"]],
+               stats::quantile(values[!is.na(values)], 0.99, names = FALSE))
+  constant <- chain
+  constant$signatures <- lapply(constant$signatures, function(x) x * 0 + 1)
+  constant$exposures <- NULL
+  constant$joint <- lapply(constant$joint, function(x) x * 0 + 1)
+  expect_identical(musicatk:::.chain_rhat(constant, 0.99),
+                   c(rhat = NA_real_, max_rhat = NA_real_))
+})
+
+test_that("control$rhat_quantile decides whether a drifting chain survives", {
+  # Chain 1 fits better, but one of its 200 scalars drifts
+  chains <- list(.drifting_chain("exposures", lp = -90),
+                 .toy_chain(n = 400, seed = 2, lp = -100))
+  sampler <- list(cbind(divergent__ = 0, treedepth__ = 3))[c(1, 1)]
+  survivors_at <- function(quantile) {
+    per_chain <- musicatk:::.nuts_per_chain(1:2, 2, chains,
+      seconds = c(1, 1), sampler = sampler, max_treedepth = 10,
+      rhat_quantile = quantile
+    )
+    musicatk:::.best_chain(per_chain, "nuts", 1.05)
+  }
+  at_99 <- survivors_at(0.99)
+  expect_identical(at_99$survivors, 1:2)
+  expect_identical(at_99$per_chain$reference, c(TRUE, FALSE))
+  at_1 <- survivors_at(1)
+  expect_identical(at_1$survivors, 2L)
+  expect_identical(at_1$per_chain$reference, c(FALSE, TRUE))
+})
+
+test_that("high R-hat in the kept draws names the core parameters", {
+  warnings_of <- function(chain) {
+    per_chain <- musicatk:::.nuts_per_chain(1L, 1, list(chain), seconds = 1,
+      sampler = list(cbind(divergent__ = 0, treedepth__ = 3)),
+      max_treedepth = 10, rhat_quantile = 0.99
+    )
+    control <- list(rhat_threshold = 1.05, pool_threshold = 0.9)
+    messages <- character()
+    withCallingHandlers({
+      selected <- musicatk:::.select_chains(list(chain), per_chain, "nuts",
+                                            "best", control,
+                                            musicatk:::.motive_matcher)
+      musicatk:::.multimodal_diagnostics(selected, "nuts", control)
+    }, warning = function(w) {
+      messages <<- c(messages, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+    messages
+  }
+  count <- "1 parameters have R-hat above 1.05 in the kept draws."
+  # An exposure affects one sample; mu affects them all
+  expect_identical(warnings_of(.drifting_chain("exposures")), count)
+  expect_identical(warnings_of(.drifting_chain("mu")), c(count, paste0(
+    "1 of these are core parameters (mu[A:Signature1]), which affect every ",
+    "sample. Check them with plot_diagnostics(type = \"parameters\")."
+  )))
+  # Six of 200 parameters are more than the ignored 1%, so the threshold is
+  # relaxed too. A long list of names is cut.
+  chain <- .drifting_chain("mu")
+  chain$joint$mu[] <- chain$joint$mu[, 1]
+  chain$joint$sigma[] <- chain$joint$mu[, 1]
+  messages <- warnings_of(chain)
+  expect_length(messages, 3)
+  expect_match(messages[1], "No chain had split R-hat below 1.05")
+  expect_match(messages[3], fixed = TRUE, paste0(
+    "6 of these are core parameters (mu[A:Signature1], mu[A:Signature2], ",
+    "mu[B:Signature1], sigma[A:Signature1], sigma[A:Signature2], ...), which"
+  ))
 })
 
 test_that(".select_chains() pools only the chains that agree", {
@@ -312,24 +545,24 @@ test_that(".select_chains() pools only the chains that agree", {
   per_chain <- data.frame(
     chain = 1:4, status = c("ok", "ok", "ok", "Sampling failed"),
     mean_lp = c(-90, -100, -100, NA), amlp = c(-90, -100, -110, NA),
-    max_rhat = c(1, 1, 1, NA)
+    rhat = c(1, 1, 1, NA)
   )
   control <- list(rhat_threshold = 1.05, pool_threshold = 0.9)
 
   best <- musicatk:::.select_chains(chains, per_chain, "nuts", "best",
-                                    control)
+                                    control, musicatk:::.motive_matcher)
   expect_identical(best$kept, 1L)
   expect_identical(best$per_chain$kept, c(TRUE, FALSE, FALSE, FALSE))
   expect_identical(best$per_chain$agrees, c(TRUE, NA, NA, NA))
 
   pooled <- musicatk:::.select_chains(chains, per_chain, "nuts", "pool",
-                                      control)
+                                      control, musicatk:::.motive_matcher)
   expect_identical(pooled$kept, 1:2)
   expect_identical(pooled$per_chain$agrees, c(TRUE, TRUE, FALSE, NA))
   expect_identical(pooled$per_chain$kept, c(TRUE, TRUE, FALSE, FALSE))
   # The agreeing chain was put in the reference's label order
-  reference <- musicatk:::.chain_mean_signatures(pooled$chains[[1]])$A
-  aligned <- musicatk:::.chain_mean_signatures(pooled$chains[[2]])$A
+  reference <- musicatk:::.chain_point(pooled$chains[[1]])$signatures$A
+  aligned <- musicatk:::.chain_point(pooled$chains[[2]])$signatures$A
   expect_gt(min(diag(musicatk:::.cosine(reference, aligned))), 0.99)
   pooled_chain <- musicatk:::.pool_chains(pooled$chains, pooled$kept)
   expect_identical(pooled_chain$chain, rep(1:2, each = 20))
@@ -386,6 +619,10 @@ test_that("motive() checks its arguments before fitting", {
                                           adapt_delta = 1,
                                           advi_algorithm = "other")),
                "Invalid 'control' entries: adapt_delta, probs, advi_algorithm")
+  for (bad in list(0, 1.01, -0.5, NA_real_, c(0.9, 0.99), "0.99")) {
+    expect_error(call_motive(control = list(rhat_quantile = bad)),
+                 "Invalid 'control' entries: rhat_quantile. See \\?motive")
+  }
   expect_error(call_motive(save_fit = file.path(tempdir(), "no", "fit.rds")),
                "'save_fit' must be the path of a new file")
   existing <- withr::local_tempfile(fileext = ".rds")
@@ -443,12 +680,13 @@ test_that("motive() fits and stores a NUTS model", {
   # Diagnostics and settings
   per_chain <- diagnostics(joint)$per_chain
   expect_named(per_chain, c(
-    "chain", "status", "seconds", "mean_lp", "amlp", "max_rhat",
+    "chain", "status", "seconds", "mean_lp", "amlp", "rhat", "max_rhat",
     "n_divergent", "n_max_treedepth", "borda", "agrees", "kept", "reference"
   ))
   expect_identical(nrow(per_chain), 2L)
   expect_identical(sum(per_chain$kept), 1L)
   expect_identical(per_chain$kept, per_chain$reference)
+  expect_true(all(per_chain$rhat <= per_chain$max_rhat))
   per_parameter <- diagnostics(joint)$per_parameter
   expect_named(per_parameter, c("parameter", "rhat", "ess_bulk", "ess_tail"))
   expect_true("mu[TOYA:Signature1]" %in% per_parameter$parameter)
@@ -477,6 +715,7 @@ test_that("motive() fits and stores a NUTS model", {
   expect_named(settings$versions, c("musicatk", "rstan", "StanHeaders"))
   expect_equal(settings$priors$alpha$TOYA, rep(0.25, 10))
   expect_named(settings$control$probs, NULL)
+  expect_identical(settings$control$rhat_quantile, 0.99)
 
   # Draws and the saved fit
   draws <- posterior_draws(joint)
@@ -533,6 +772,7 @@ test_that("motive() fits with ADVI", {
   ok <- per_chain$status == "ok"
   expect_true(any(ok))
   expect_true(all(is.na(per_chain$mean_lp)))
+  expect_true(all(is.na(per_chain$rhat)))
   reference <- which(per_chain$reference)
   expect_identical(per_chain$amlp[reference], max(per_chain$amlp[ok]))
   expect_null(diagnostics(joint)$per_parameter)

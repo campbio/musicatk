@@ -1,3 +1,8 @@
+# musicatk 2.7.42 (2026-12-28)
+* `motive()` now leaves out NUTS chains on the 99th percentile of their split R-hats instead of the largest one, so **the chain it keeps, and its results, can change**. A chain is no longer rejected for a few slowly mixing parameters among thousands. `control = list(rhat_quantile = 1)` restores the old rule. Models already stored are not altered.
+  * `diagnostics()$per_chain` gains the column `rhat`, the percentile used; `max_rhat` is still the largest. `plot_diagnostics()` plots `rhat`, or `max_rhat` for models stored before this version.
+  * A new warning names the core parameters (`mu`, `sigma` and `correlation`, which affect every sample) whose R-hat is above the threshold in the kept draws, as the percentile alone could hide them.
+
 # musicatk 2.7.41 (2026-12-27)
 * New article "Joint analysis of mutational modalities with MOTIVE" on the package website shows a full `motive()` workflow on a curated set of 100 TCGA lung samples: building the SBS96, DBS78 and IND83 tables, fitting the three modalities jointly, assessing convergence with `plot_diagnostics()`, comparing the signatures to COSMIC, and interpreting the correlations between modalities with `plot_correlation()`. The samples are listed in `extdata/tcga_lung_100.txt` and were chosen by `script/tcga_lung_100.R`. No existing results change.
 * New function `model_ids()` lists the IDs of the models stored in a `musica` or `result_collection` object, so that the name needed by `get_model()` and the plotting functions can be looked up rather than remembered. With a modality it returns a character vector, and without one it returns a data frame of every modality and model in the result entry.

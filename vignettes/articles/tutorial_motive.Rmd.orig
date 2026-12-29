@@ -212,9 +212,10 @@ plot_diagnostics(musica, model, type = "chains")
 The chain that was retained is indicated in the legend. The top two
 panels show how well each chain fit the data, and the bottom two panels
 show the diagnostics that indicate a problem with the sampling. The
-largest split R-hat within a chain, which is described in the next
-section, should fall below the dashed threshold, and the number of
-divergent transitions should be zero or close to zero. The chains that were not retained are still informative,
+split R-hat, which is described in the next section, is calculated for
+every parameter within a chain, and the 99th percentile of these values
+should fall below the dashed threshold. The number of divergent
+transitions should be zero or close to zero. The chains that were not retained are still informative,
 because several chains that arrive at similar estimates indicate that the
 fit is reproducible.
 
