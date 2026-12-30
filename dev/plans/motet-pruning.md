@@ -2,7 +2,8 @@
 
 - **Status:** approved 2026-12-30. Revised that day after measuring a first
   draft of this spec on real fits and finding it unsafe for small
-  modalities (see "What changed in this revision").
+  modalities (see "What changed in this revision"), and again after an
+  external review of the implemented spec (see "Changes after review").
 - **Issue:** none yet.
 - **ADRs:** none new, deliberately. Everything new is stored in the
   `diagnostics` slot, which the class validates only as "every entry must
@@ -29,8 +30,8 @@ real fits, that does not happen.
 
 **The fits.** 100 TCGA lung samples curated from the cached cohort
 (SBS96 95,920, DBS78 1,823 and IND83 3,227 mutations), fitted at
-`num_processes` 6, 10 and 15 with the defaults, 4 chains,
-`chain_selection = "pool"`. K=6 took 1013 s (4 of 4 chains kept, R-hat
+`num_processes` 6, 10 and 15 with the default priors, 4 chains and
+`chain_selection = "pool"` (not the default, `"best"`). K=6 took 1013 s (4 of 4 chains kept, R-hat
 1.011–1.022), K=10 1243 s (4 of 4, 1.013–1.032), K=15 1492 s (3 of 4,
 1.021–1.053). A second cohort of 109 lung samples, built to span
 31–3,487 mutations (112×, against 5.7× in the curated cohort), was fitted
@@ -149,7 +150,8 @@ rescue is the same rule's existing escape hatch.
 `min_samples` defaults to 1, which is what the rule does today: one
 sample reaching `peak_contribution` is enough. The developer chose that
 default on 2026-12-30, so that a process confined to a single sample is
-never missed. The whole behaviour change therefore rests on the two
+not missed — provided it has `min_count` mutations there, which in a
+sparse modality it rarely does (see "What is not changed, and why"). The whole behaviour change therefore rests on the two
 thresholds; `min_samples` is the knob for anyone who wants to tighten
 against single-sample artifacts.
 
@@ -310,10 +312,12 @@ Applies `pruning` again to a stored MOTET model, using
 `diagnostics$unpruned`, and stores the result. No refit: seconds, not
 minutes.
 
-- `new_model_id = NULL` replaces the model under `model_id`; a string
-  stores a second model under that id, so two prunings of one fit can be
-  compared side by side — and, with stable numbers, compared process by
-  process. `overwrite` governs replacing an existing id, as elsewhere.
+- `new_model_id = NULL` replaces the model under `model_id`, whatever
+  `overwrite` says; a string stores a second model under that id, so two
+  prunings of one fit can be compared side by side — and, with stable
+  numbers, compared process by process. `overwrite` governs replacing an
+  existing `new_model_id`, and a taken one is refused before the rule is
+  applied, so no message describes a pruning that is never stored.
 - Errors: `'model_id' must name a model fitted with motet().` when
   `method` is not `"motet"`; `This model was fitted before musicatk
   2.7.45 and did not keep its unpruned processes; refit it to re-prune.`
@@ -328,27 +332,35 @@ minutes.
   `$kept_processes` updated, rewrites `diagnostics$pruning` for the new
   thresholds, and keeps `diagnostics$unpruned` so the model can be
   re-pruned again.
-- **Draws.** When the new kept set is a subset of the current one —
-  tightening — the stored draws are subset, with no renaming. When the
-  new set restores a process the current model does not hold, the draws
-  cannot be rebuilt; they are dropped, with a message naming `keep_draws`
-  and saying a refit is needed to get them back.
-- **`diagnostics$per_parameter`** is carried across unchanged and is
-  documented as describing the fit: a re-pruned model may hold rows for
-  processes it no longer stores, and has none for a restored process.
-  It cannot be recomputed, because R-hat needs the chains separately and
-  only the pooled draws survive. Filtering it to the kept processes was
-  rejected: it would need the labels parsed back out of names like
-  `signatures[DBS78:MP8,motif]`, and with stable numbers the extra rows
-  are merely unused, never misleading.
+- **Draws.** When the new kept (process, modality) pairs are a subset of
+  the current ones — tightening — the stored draws are subset, with no
+  renaming. When the new set restores a process, or adds one to a
+  modality, the draws cannot be rebuilt; they are dropped, with a message
+  naming `keep_draws` and saying a refit is needed to get them back.
+- **`diagnostics$per_parameter`** is carried across unchanged and
+  describes the fit. `motet()` computes it over **every fitted process**,
+  before the chains are restricted, so a restored process has its R-hat
+  and ESS and a dropped one keeps them; R-hat is warned about only for
+  the stored processes (`.multimodal_diagnostics(warn_on =)`, given the
+  names from `.motet_stored_parameters()`). A re-pruned model therefore
+  carries exactly the per-parameter table that a fit at the new rule
+  would have. (The first version of this spec computed it over the kept
+  processes only, so a restored process had none; it can't be recomputed
+  in `motet_reprune()`, as R-hat needs the chains separately and only the
+  pooled draws survive, but `motet()` still has them.)
 - **Renamed signatures are carried across.** `name_signatures()` changes
   `signature_map$signature`, never `label`, so each name is matched back
   by (label, modality) and reapplied to the rebuilt model's signatures
   and exposures. A restored process, which had no name, keeps its `MP<k>`
   label. The first draft of this spec stopped with an error here; stable
-  numbers make the error unnecessary.
+  numbers make the error unnecessary. One clash remains: a name given by
+  hand that is the label of a process the new rule restores (`MP3`
+  renamed `"MP2"`, then `MP2` restored). That stops with an error asking
+  for a rename with `name_signatures()` first.
 - `verbose` messages which processes the new rule drops and restores
-  relative to the model as it stands.
+  relative to the model as it stands, and, for processes in both, which
+  it removes from or adds to a modality. All messages come after every
+  check that can fail.
 
 `motet()` itself does not change its storage path: it prunes once, as
 now, and the new entry rides along.
@@ -382,7 +394,8 @@ function.
    meaning).
 2. `.motet_contribution()` on hand-built exposures: `mean_share`,
    `peak_share`, `peak_count` and the new `peak_samples`, including that
-   a sample below `min_count` counts towards none of them.
+   a sample below `min_count` counts towards none of the three peak
+   columns (it still counts towards `mean_share`).
 3. `.motet_prune()` on hand-built means, covering: a process kept by its
    mean; one kept by a single peak at the default `min_samples`; the same
    process dropped at `min_samples = 2`, and kept again once a second
@@ -413,7 +426,15 @@ function.
    - every error above, including a `motive()` model and a model with no
      `unpruned` entry;
    - a model whose signatures were renamed keeps its names across a
-     re-prune, and a restored process comes back as `MP<k>`.
+     re-prune, and a restored process comes back as `MP<k>`; a name that
+     is the label of a restored process stops with its error;
+   - a taken `new_model_id` is refused with no message or warning first;
+   - the message on hand-built inputs, including a process removed from
+     and one added to a modality;
+   - on NUTS: a fit at a strict rule keeps per-parameter diagnostics for
+     every fitted process, warns about R-hat only for the stored ones,
+     and matches, in every diagnostic but timing, a looser fit re-pruned
+     to the same rule.
 7. The existing end-to-end expectations that assert
    `paste0("MP", seq_along(...))` are updated to the fitted numbers, and
    the ADVI test that prunes to one process per modality is updated to
@@ -470,12 +491,15 @@ weak at large K.
   with the same seed will store fewer processes**, and each modality now
   stores only the processes that mark it; models already stored are not
   altered. `motet_pruning(min_contribution = 0.001, peak_contribution =
-  0.1)` restores the old behaviour exactly.
+  0.1)` restores the old pruning decisions exactly, though the processes
+  keep their fitted numbers.
   - `motet_pruning()` gains `min_samples`, the number of samples in which
     a process must reach `peak_contribution` to be kept on its peak
     alone. It defaults to 1, as before, so a process confined to one
     sample is still kept. Its other defaults change from 0.001 and 0.1 to
     0.05 and 0.3.
+- `diagnostics()$per_parameter` covers every fitted process, stored or
+  not, so a process `motet_reprune()` restores has its R-hat and ESS.
 - The processes of a `motet()` model **keep the numbers they had in the
   fit**, so a model that dropped some has gaps in its labels, such as
   `MP1`, `MP3`, `MP4`. They used to be renumbered from `MP1`.
@@ -484,6 +508,36 @@ weak at large K.
 - `motet()` keeps the processes it drops in `diagnostics()$unpruned`, and
   the new `motet_reprune()` applies different thresholds to a stored
   model without refitting it, in seconds.
+
+## Changes after review
+
+An external review (Gemini, 2026-12-30) of this spec and its
+implementation led to these changes, all on this branch:
+
+- `diagnostics$per_parameter` covers every fitted process (see
+  `motet_reprune()` above).
+- The help no longer says the priors shrink unsupported processes to
+  zero. The inverse-Gamma prior on `mu` has almost no weight near zero,
+  which is why ARD does not prune here (see "Background"); the help says
+  pruning does it.
+- The `min_count` caveat now says that it overrides `min_samples` in
+  sparse modalities.
+- `motet_reprune()`: a taken `new_model_id` is refused first; messages
+  cover changes within a modality and come after every check; the
+  name clash above stops with a clear error; the `overwrite` help says
+  it doesn't apply without `new_model_id`.
+- NEWS no longer says the old thresholds restore the old behaviour
+  "exactly", as the labels differ.
+- Tests: the NUTS end-to-end test no longer assumes `MP1` and `MP2`
+  survive, and the simulation test checks that the process confined to
+  SBS96 is actually dropped from the other modalities.
+
+Three points from the review need measurement rather than code and are
+logged in `dev/agent-log.md`: the thresholds are untested at low burden
+on an identifiable fit and above K=15; a fixed `min_contribution` drops
+real processes when the true K is large (pan-cancer cohorts); and a
+sample with no mutations in a modality still counts fully towards a
+process's mean share there, through the model's expected exposures.
 
 ## Out of scope
 
