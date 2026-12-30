@@ -975,3 +975,43 @@ either way. The order of chain selection and pruning therefore does not
 change which chains are kept on data of this kind. The pruning
 thresholds themselves were the real problem and were recalibrated in
 2.7.45 (`dev/plans/motet-pruning.md`).
+
+## 2026-12-30 — External review of the motet() pruning rule (2.7.45)
+
+An external review (Gemini) of `dev/plans/motet-pruning.md` raised three
+points that need measurement rather than code. Not fixed on
+`fix/motet-pruning`; the rest of the review was.
+
+### 1. The thresholds are untested at low burden and large K
+
+`dev/motet-validation/pruning.R` validates the rule only at 2,000
+mutations a sample. At 400 the fits themselves don't identify the five
+true processes (at most two matched at cosine 0.9), so the run says
+nothing about the rule on low-burden cohorts, where it keeps 3 of 15
+and drops the process confined to a small modality. Nothing was fitted
+above K=15, where a fixed `min_contribution` of 0.05 nears 1/K. A useful
+next run: more samples at low burden, so that the fit is identifiable,
+K of 25 or more, and one rare real process (a mean share of 2–3%, or a
+single-sample peak in the small modality). The calibration fits also
+used `chain_selection = "pool"`; whether the thresholds hold under the
+default `"best"` is unmeasured.
+
+### 2. A fixed `min_contribution` drops real processes when the true K is large
+
+The help treats K above about 20 as an overcomplete fit, where pruning on
+peaks is what is wanted. A pan-cancer cohort can hold 25–40 real
+processes, many present broadly at a mean share of 2–4% and never at 30%
+in one sample; the default rule drops them. A threshold relative to 1/K
+was left as a follow-up in the spec; this is the case for it, and item 1
+is where to measure it.
+
+### 3. Samples with no mutations in a modality count towards its mean share
+
+`.motet_contribution()` takes shares from the posterior mean exposures,
+`activity * epsilon`, which are positive in every sample, including one
+with no DBS78 or IND83 mutations at all. Such a sample adds a share driven
+by the process's activity in the other modalities, with the same weight
+as a sample with data, to the mean share in a modality it has no data
+for. Common in sparse modalities on exomes. Worth measuring whether the
+mean over samples with mutations in the modality changes any decision
+(the spec found burden weighting changed one decision in four fits).
