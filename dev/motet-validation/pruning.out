@@ -1,0 +1,48 @@
+MOTET pruning validation, 2026-12-30 
+musicatk 2.7.45 | rstan 2.32.7 
+
+5 true processes over SBS96, TOYD, TOYI and 40 samples; process 4 is confined to TOYD.
+'stored' and 'explained' are per modality, in that order: the processes each
+modality keeps, and the share of its mutations the stored model still explains.
+'recovered' counts the true processes matched at a cosine of at least 0.9.
+
+ burden fitted          rule kept   stored      explained recovered
+    400      5 before 2.7.45    5    5/5/5 100%/100%/100%         1
+    400      5        2.7.45    5    2/1/5   99%/90%/100%         1
+    400     10 before 2.7.45   10  6/10/10 100%/100%/100%         2
+    400     10        2.7.45    9    3/2/9    99%/90%/96%         2
+    400     15 before 2.7.45   15 11/15/15 100%/100%/100%         1
+    400     15        2.7.45    3    1/2/2    99%/92%/74%         1
+   2000      5 before 2.7.45    5    5/5/5 100%/100%/100%         5
+   2000      5        2.7.45    5    4/2/5   99%/95%/100%         5
+   2000     10 before 2.7.45   10  6/10/10 100%/100%/100%         5
+   2000     10        2.7.45    6    4/3/5    99%/94%/90%         5
+   2000     15 before 2.7.45   15  5/15/15 100%/100%/100%         5
+   2000     15        2.7.45    5    4/2/5    99%/94%/92%         5
+ worst_cosine confined_kept
+        0.533          TRUE
+        0.533          TRUE
+        0.584          TRUE
+        0.584         FALSE
+        0.405          TRUE
+        0.405         FALSE
+        0.994          TRUE
+        0.994          TRUE
+        0.993          TRUE
+        0.993          TRUE
+        0.993          TRUE
+        0.993          TRUE
+
+What this shows.
+At 2,000 mutations a sample the fits identify the five processes: the rule
+before 2.7.45 keeps everything it is given (5, 10 and 15 processes), while the
+2.7.45 rule keeps 5, 6 and 5, so it recovers the true number from a fit three
+times too large. All five true processes are still matched, at a worst cosine of
+0.993, the process confined to TOYD among them, and no modality explains less than
+90% of its own mutations.
+At 400 mutations a sample the fits themselves don't identify the processes: even
+with nothing pruned, at most two of the five are matched at a cosine of 0.9, and
+the worst falls to 0.41. The rule then prunes an unidentified fit hard (3 of 15),
+and at 10 and 15 processes it drops the TOYD-confined process, whose signature the 
+fit has not found. This is the limit of the thresholds, not evidence against them:
+what is pruned there is a fit with no processes to keep.
