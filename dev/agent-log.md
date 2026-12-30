@@ -964,3 +964,14 @@ is then relaxed to the smallest, which usually leaves one survivor and
 makes `chain_selection = "pool"` keep one chain. Worth measuring on real
 data before changing the rule, as the remedy (weighting the R-hat, or
 pruning before selection) also changes what the diagnostics mean.
+
+**Resolved (2026-12-30), measured, no change needed.** On fits of 100
+curated TCGA lung samples (SBS96, DBS78 and IND83) at 6, 10 and 15
+processes, with 4 chains and `chain_selection = "pool"`, the 99th
+percentile of the split R-hats computed over all processes and over only
+the processes that pruning keeps agree to three decimal places at every
+number of processes, and the one chain rejected at K=15 is rejected
+either way. The order of chain selection and pruning therefore does not
+change which chains are kept on data of this kind. The pruning
+thresholds themselves were the real problem and were recalibrated in
+2.7.45 (`dev/plans/motet-pruning.md`).
