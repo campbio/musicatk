@@ -942,9 +942,11 @@
 
 # diagnostics$per_chain, and for NUTS diagnostics$per_parameter and
 # diagnostics$lp_trace, from the selected chains; warns about divergences
-# and high R-hat in the kept draws, naming the core parameters among them
+# and high R-hat in the kept draws, naming the core parameters among them.
+# 'warn_on', when given, names the only parameters whose R-hat is warned
+# about; the table still has every parameter.
 .multimodal_diagnostics <- function(selected, algorithm, control,
-                                    lp_trace = NULL) {
+                                    lp_trace = NULL, warn_on = NULL) {
   per_chain <- selected$per_chain[, c(
     "chain", "status", "seconds", "mean_lp", "amlp", "rhat", "max_rhat",
     "n_divergent", "n_max_treedepth", "borda", "agrees", "kept", "reference"
@@ -962,6 +964,9 @@
             "Consider raising control$adapt_delta.", call. = FALSE)
   }
   per_parameter <- diagnostics$per_parameter
+  if (!is.null(warn_on)) {
+    per_parameter <- per_parameter[per_parameter$parameter %in% warn_on, ]
+  }
   high_rhat <- per_parameter$parameter[
     which(per_parameter$rhat > control$rhat_threshold)
   ]

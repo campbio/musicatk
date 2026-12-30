@@ -30,10 +30,12 @@ prunings of one fit can be compared. Default \code{NULL}, which replaces
 the model at \code{model_id}.}
 
 \item{overwrite}{If \code{TRUE}, a model already stored at
-\code{new_model_id} is replaced. Default \code{FALSE}.}
+\code{new_model_id} is replaced. Default \code{FALSE}. Without
+\code{new_model_id}, the model at \code{model_id} is always replaced.}
 
 \item{verbose}{If \code{TRUE}, messages say which processes the rule
-drops and restores. Default \code{TRUE}.}
+drops and restores, and which it removes from or adds to a modality.
+Default \code{TRUE}.}
 }
 \value{
 The \linkS4class{musica} object with the re-pruned model.
@@ -56,22 +58,22 @@ didn't hold comes back under its \code{MP<k>} label.
 holds the posterior means and credible intervals of every fitted process,
 not its draws, so a re-pruned model has the same signatures, exposures
 and intervals as a fit pruned that way, but posterior draws only when the
-new rule keeps a subset of the processes the model already stores. When
-it restores one, the draws are dropped, with a message, and only a new
-fit can bring them back. The model is rebuilt from the fit, so anything
+new rule keeps a subset of the processes the model already stores, in
+the modalities it stores them in. When it restores a process, or adds one
+to a modality, the draws are dropped, with a message, and only a new fit
+can bring them back. The model is rebuilt from the fit, so anything
 changed in it afterwards with \code{signatures<-}, \code{exposures<-} or
 \code{credible_intervals<-} is replaced by the fitted values; names from
 \code{\link{name_signatures}} are the exception and are carried over.
 
 \strong{What describes the fit, not the stored model.}
-\code{\link{fit_settings}} keeps the fit's \code{runtime} and the
-diagnostics per chain are those of the fit. The per-parameter
-diagnostics describe it too, rather than the stored processes: they can
-hold rows for a process the model no longer stores, and none for a
-restored one, as R-hat needs the chains separately and only the pooled
-draws are kept. With \code{new_model_id = NULL} the model at
-\code{model_id} is replaced, draws and all; pass a name to keep both and
-compare them.
+\code{\link{fit_settings}} keeps the fit's \code{runtime}, and the
+diagnostics per chain and per parameter are those of the fit. The
+per-parameter diagnostics cover every fitted process, so a restored
+process has its R-hat and effective sample sizes, and a dropped one keeps
+them. With \code{new_model_id = NULL} the model at \code{model_id} is
+replaced, draws and all, whatever \code{overwrite} says; pass a name to
+keep both and compare them.
 }
 \examples{
 data(dbs_musica)

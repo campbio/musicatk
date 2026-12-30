@@ -25,7 +25,8 @@ number that is not negative. Default \code{10}.}
 \item{min_samples}{Number of samples in which a process must reach
 \code{peak_contribution} to be kept on its peak alone: one whole number
 of at least 1. Default \code{1}, which keeps a process confined to a
-single sample. With 2 or more, such a process is kept only when another
+single sample, if it has at least \code{min_count} mutations there. With
+2 or more, such a process is kept only when another
 sample supports it. The trade was measured on two 15-process fits of
 about 100 TCGA lung exomes each: \code{min_samples = 1} let one flat
 single-sample fragment through in each fit, and \code{min_samples = 2}
@@ -83,8 +84,10 @@ refitting.
 \code{min_count} is a floor in mutations on the peak half only. It is
 poorly calibrated for sparse modalities: when the median sample has a
 handful of DBS78 or IND83 mutations in total, no single process reaches
-10 of them and the rule falls back on its mean half. Lower it when
-judging such a modality on its peaks matters.
+10 of them and the rule falls back on its mean half. A process confined
+to a few samples of such a modality then is kept only if its mean share
+is high enough, whatever \code{min_samples} says. Lower \code{min_count}
+when judging such a modality on its peaks matters.
 }
 \examples{
 # The default thresholds

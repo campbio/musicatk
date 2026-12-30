@@ -43,8 +43,10 @@ NULL
 #'   same structure, keyed \code{"signatures"} and \code{"exposures"}.
 #'   \item \code{diagnostics}, for Bayesian fits: \code{per_chain} (a
 #'   data.frame with one row per chain) and \code{per_parameter} (a
-#'   data.frame with one row per parameter). Empty when not computed.
-#'   \code{\link{motet}} adds \code{pruning}, a row per fitted process and
+#'   data.frame with one row per parameter). Empty when not computed. In a
+#'   \code{\link{motet}} model \code{per_parameter} covers every fitted
+#'   process, stored or not. \code{\link{motet}} adds \code{pruning}, a row
+#'   per fitted process and
 #'   modality, and \code{unpruned}, the posterior means and credible
 #'   intervals of every fitted process, which
 #'   \code{\link{motet_reprune}} prunes again.

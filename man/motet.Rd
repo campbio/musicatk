@@ -136,8 +136,9 @@ differences between samples in their total number of mutations push all
 correlations up instead.
 
 \strong{Number of processes and pruning.} \code{num_processes} can be
-set somewhat higher than the number of processes expected, as the model
-shrinks those the data don't support. It should still be chosen with
+set somewhat higher than the number of processes expected: the model
+doesn't shrink the extra ones to zero, but pruning drops those that carry
+little of any modality. It should still be chosen with
 care rather than set as high as possible: a model with far more
 processes than the data hold splits real processes into near-duplicates
 instead of leaving the extra ones empty, and pruning narrows that
@@ -203,7 +204,9 @@ from \code{\link{get_multimodal}}, holds:
   \item credible intervals (\code{\link{credible_intervals}});
   \item diagnostics per chain and per parameter, the log posterior trace of
   every chain, the pruning table and the summaries of every fitted
-  process, pruned or not (\code{\link{diagnostics}});
+  process, pruned or not (\code{\link{diagnostics}}). The per-parameter
+  diagnostics cover every fitted process too, though R-hat is warned
+  about only for the stored ones;
   \item the settings and priors used (\code{\link{fit_settings}}).
 }
 \code{\link{plot_correlation}} and \code{\link{plot_diagnostics}} plot the
@@ -218,8 +221,8 @@ process is pruned.
 \examples{
 data(dbs_musica)
 # Fit two processes to the SBS96 and DBS78 tables with a short
-# variational run. Such a run on so few samples supports neither process
-# broadly enough for the default rule, so keep both for the example.
+# variational run. On so few samples the default rule may drop one of
+# the two processes, so keep both for the example.
 dbs_musica <- motet(dbs_musica,
   modality = c("SBS96", "DBS78"), num_processes = 2, algorithm = "advi",
   chains = 1, iter_sampling = 100, control = list(advi_iter = 2000),

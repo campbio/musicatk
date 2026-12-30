@@ -361,7 +361,7 @@ test_that(".motet_contribution() measures a process's share of a modality", {
   expect_equal(table$peak_count, c(20, 400, 400))
   expect_identical(table$peak_samples, c(4L, 0L, 0L))
 
-  # A sample below min_count counts towards none of them
+  # A sample below min_count counts towards none of the peak columns
   table <- contribution(peak_contribution = 0.5, min_count = 50)
   expect_equal(table$peak_share, c(0.6, 0.4, 0.4))
   expect_equal(table$peak_count, c(600, 400, 400))
@@ -561,6 +561,18 @@ test_that(".motet_restrict() drops processes and keeps their numbers", {
   one <- musicatk:::.motet_restrict(chain, kept & c(TRUE, FALSE, FALSE, FALSE))
   expect_identical(dim(one$joint$correlation), c(5L, 1L, 1L))
   expect_identical(dim(one$signatures$A), c(5L, 4L, 1L))
+})
+
+test_that("the parameters of the stored processes are named as in the table", {
+  chain <- .toy_motet_chain(n = 5, k = 4)
+  kept <- cbind(A = c(TRUE, FALSE, TRUE, TRUE), B = c(TRUE, FALSE, FALSE, TRUE))
+  rownames(kept) <- paste0("MP", 1:4)
+  stored <- musicatk:::.motet_stored_parameters(chain, kept)
+  expect_identical(stored, colnames(musicatk:::.chain_scalars(
+    musicatk:::.motet_restrict(chain, kept)
+  )))
+  expect_true(all(c("mu[MP3]", "correlation[MP1,MP4]") %in% stored))
+  expect_false(any(grepl("MP2", stored)))
 })
 
 test_that(".motet_restrict_summary() keeps the same processes as the draws", {
@@ -769,9 +781,11 @@ test_that("motet() fits and stores a NUTS model", {
                  "unpruned"))
   per_chain <- diagnostics(joint)$per_chain
   expect_identical(sum(per_chain$kept), 1L)
+  # The per-parameter diagnostics cover every fitted process, stored or not
   per_parameter <- diagnostics(joint)$per_parameter
-  expect_true(all(c("mu[MP1]", "epsilon[MP1,TOYA]", "activity[MP1,sample1]",
-                    "correlation[MP1,MP2]") %in% per_parameter$parameter))
+  expect_true(all(c(paste0("mu[MP", 1:3, "]"), "epsilon[MP1,TOYA]",
+                    "activity[MP1,sample1]", "correlation[MP1,MP2]",
+                    "correlation[MP2,MP3]") %in% per_parameter$parameter))
   # The modality exposures are derived, so they have no diagnostics
   expect_false(any(startsWith(per_parameter$parameter, "exposures")))
   expect_identical(nrow(diagnostics(joint)$lp_trace), 400L)
@@ -857,6 +871,48 @@ test_that("motet() fits and stores a NUTS model", {
   expect_identical(fit_settings(replaced)$algorithm, "advi")
   # Draws are stored only when asked for
   expect_length(posterior_draws(replaced), 0)
+})
+
+test_that("motet() keeps the diagnostics of the processes it drops", {
+  sim <- .simulate_motet()
+  real <- musicatk:::.multimodal_diagnostics
+  warn_on <- NULL
+  local_mocked_bindings(.multimodal_diagnostics = function(...) {
+    warn_on <<- list(...)$warn_on
+    real(...)
+  })
+  fit <- function(pruning) {
+    suppressWarnings(motet(sim$musica, c("TOYB", "SBS96"), 3,
+      chains = 2, iter_warmup = 50, iter_sampling = 50, model_id = "motet",
+      pruning = pruning, verbose = FALSE
+    ))
+  }
+  strict <- fit(motet_pruning(1, 1))
+  joint <- get_multimodal(strict, "result", "motet")
+  kept <- fit_settings(joint)$kept_processes
+  expect_lt(length(kept), 3)
+  per_parameter <- diagnostics(joint)$per_parameter
+  expect_true(all(paste0("mu[MP", 1:3, "]") %in% per_parameter$parameter))
+  # R-hat is warned about only for the processes that are stored
+  expect_setequal(grep("^mu\\[", warn_on, value = TRUE),
+                  paste0("mu[MP", kept, "]"))
+
+  # Re-pruning a looser fit gives the diagnostics of a fit at the stricter
+  # rule
+  loose <- fit(motet_pruning(0))
+  repruned <- suppressWarnings(
+    motet_reprune(loose, "motet", motet_pruning(1, 1), verbose = FALSE)
+  )
+  # The two runs differ only in how long they took
+  untimed <- function(joint) {
+    parts <- as.list(diagnostics(joint))[
+      c("per_chain", "per_parameter", "lp_trace", "pruning")
+    ]
+    parts$per_chain$seconds <- NULL
+    parts
+  }
+  expect_equal(untimed(get_multimodal(repruned, "result", "motet")),
+               untimed(joint))
 })
 
 test_that("motet() pools the chains that agree, without the offset", {
@@ -952,6 +1008,8 @@ test_that("motet() recovers simulated processes", {
   pruning <- diagnostics(joint)$pruning
   confined <- pruning$process == match[3] & pruning$modality != "SBS96"
   expect_lt(max(pruning$mean_share[confined]), 0.05)
+  # and is stored in SBS96 alone
+  expect_false(any(pruning$kept[confined]))
   # The offset makes the correlation one of log shares, so it is compared to
   # that of the true log shares
   log_share <- log(sweep(truth$activity, 2, truth$totals, "/"))
@@ -1064,17 +1122,58 @@ test_that("motet_reprune() can store a second pruning beside the first", {
   expect_gt(length(shared), 0)
   expect_equal(signatures(two, "result", "SBS96", "tight")[, shared],
                signatures(two, "result", "SBS96", "motet")[, shared])
-  # An ID that is taken needs overwrite = TRUE
-  expect_error(
-    suppressWarnings(motet_reprune(two, "motet", motet_pruning(1, 1),
-                                   new_model_id = "tight", verbose = FALSE)),
-    regexp = "A model named 'tight' already exists"
+  # An ID that is taken needs overwrite = TRUE, and is refused before the
+  # rule is applied, so nothing is said about a pruning that isn't stored
+  conditions <- character()
+  withCallingHandlers(
+    expect_error(
+      motet_reprune(two, "motet", motet_pruning(1, 1), new_model_id = "tight"),
+      regexp = "A model named 'tight' already exists"
+    ),
+    message = function(m) {
+      conditions <<- c(conditions, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    },
+    warning = function(w) {
+      conditions <<- c(conditions, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
   )
+  expect_identical(conditions, character())
   expect_s4_class(
     suppressWarnings(motet_reprune(two, "motet", motet_pruning(1, 1),
                                    new_model_id = "tight", overwrite = TRUE,
                                    verbose = FALSE)),
     "musica"
+  )
+})
+
+test_that("motet_reprune() says what changed, down to the modality", {
+  # Stored: MP1 in A and B, MP3 in A. The new rule keeps MP1 in A only,
+  # MP3 in A and B, and MP4 in B; MP2 stays dropped.
+  map <- data.frame(label = c("MP1", "MP1", "MP3"),
+                    modality = c("A", "B", "A"),
+                    signature = c("MP1", "MP1", "MP3"))
+  kept <- cbind(A = c(TRUE, FALSE, TRUE, FALSE),
+                B = c(FALSE, FALSE, TRUE, TRUE))
+  rownames(kept) <- paste0("MP", 1:4)
+  expect_message(
+    musicatk:::.motet_reprune_message("m", map, list(kept = kept)),
+    paste0(
+      "Re-pruned 'm': 3 of 4 fitted processes are stored; restored MP4; ",
+      "removed from a modality: MP1 in B; added to a modality: MP3 in B. ",
+      "See diagnostics()$pruning."
+    ),
+    fixed = TRUE
+  )
+  # Nothing changed
+  kept <- cbind(A = c(TRUE, FALSE, TRUE, FALSE),
+                B = c(TRUE, FALSE, FALSE, FALSE))
+  rownames(kept) <- paste0("MP", 1:4)
+  expect_message(
+    musicatk:::.motet_reprune_message("m", map, list(kept = kept)),
+    "Re-pruned 'm': 2 of 4 fitted processes are stored. See",
+    fixed = TRUE
   )
 })
 
@@ -1128,4 +1227,18 @@ test_that("motet_reprune() keeps the names given to the signatures", {
                    sbs$signature)
   expect_identical(restored$signature[!restored$label %in% sbs$label],
                    setdiff(paste0("MP", 1:4), sbs$label))
+
+  # A name that is the label of a process the rule restores is refused
+  taken <- setdiff(paste0("MP", 1:4), sbs$label)[1]
+  clash <- name_signatures(tight, "motet",
+                           c(taken, sbs$signature[-1]), modality = "SBS96")
+  expect_error(
+    motet_reprune(clash, "motet", motet_pruning(0), verbose = FALSE),
+    paste0(
+      "The signature '", taken, "' of modality 'SBS96' is named like the ",
+      "process ", taken, ", which this rule restores. Rename it with ",
+      "name_signatures() first."
+    ),
+    fixed = TRUE
+  )
 })
