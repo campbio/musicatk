@@ -62,6 +62,21 @@
   }
 }
 
+# 'x', a prior that should be two positive numbers called 'names': given in
+# either order when it is named, and taken in order when it isn't. Stops with
+# the message 'problem' otherwise.
+.prior_pair <- function(x, names, problem) {
+  given <- base::names(x)
+  if (!.is_positive_numbers(x, n = 2) ||
+        (!is.null(given) && !setequal(given, names))) {
+    stop(problem, call. = FALSE)
+  }
+  if (!is.null(given)) {
+    x <- x[names]
+  }
+  return(stats::setNames(as.numeric(x), names))
+}
+
 # TRUE when 'x' is one whole number of at least 1
 .is_count <- function(x) {
   is.numeric(x) && length(x) == 1 && !is.na(x) && x >= 1 && x == round(x)

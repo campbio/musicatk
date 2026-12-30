@@ -49,11 +49,14 @@
 #' @param mu Shape and scale of the inverse-Gamma prior of the mean exposure
 #' of each signature. \code{NULL} (the default) tunes them from the data.
 #' Otherwise a list named by modality of two positive numbers,
-#' \code{c(shape, scale)}; modalities missing from the list are tuned.
+#' \code{c(shape, scale)}; modalities missing from the list are tuned. The
+#' two numbers may be named, in either order, as in
+#' \code{c(shape = 3, scale = 100)}.
 #' @param sigma Shape and rate of the Gamma prior of the coefficient of
 #' variation of each signature's exposures: two positive numbers for every
 #' modality, or a list named by modality of them. Modalities missing from
-#' the list get the default. Default \code{c(shape = 3, rate = 3)}.
+#' the list get the default. The two numbers may be named, in either order.
+#' Default \code{c(shape = 3, rate = 3)}.
 #' @param lkj Shape of the LKJ prior of the correlation of the log
 #' exposures: one positive number. Values below 1 favour stronger
 #' correlations. Default \code{0.5}.
@@ -71,34 +74,24 @@
 motive_priors <- function(alpha = NULL, mu = NULL,
                           sigma = c(shape = 3, rate = 3), lkj = 0.5) {
   .check_alpha(alpha)
-  mu_ok <- is.null(mu) || (.is_named_list(mu) &&
-                             all(vapply(mu, .is_positive_numbers,
-                                        logical(1), n = 2)))
-  if (!mu_ok) {
-    stop(
-      "'mu' must be NULL or a list named by modality of two positive ",
-      "numbers (shape, scale)."
-    )
+  if (!is.null(mu)) {
+    problem <- paste("'mu' must be NULL or a list named by modality of two",
+                     "positive numbers (shape, scale).")
+    if (!.is_named_list(mu)) {
+      stop(problem)
+    }
+    mu <- lapply(mu, .prior_pair, c("shape", "scale"), problem)
   }
-  sigma_ok <- (!is.list(sigma) && .is_positive_numbers(sigma, n = 2)) ||
-    (.is_named_list(sigma) &&
-       all(vapply(sigma, .is_positive_numbers, logical(1), n = 2)))
-  if (!sigma_ok) {
-    stop(
-      "'sigma' must be two positive numbers (shape, rate), or a list named ",
-      "by modality of them."
-    )
+  problem <- paste("'sigma' must be two positive numbers (shape, rate), or a",
+                   "list named by modality of them.")
+  sigma <- if (.is_named_list(sigma)) {
+    lapply(sigma, .prior_pair, c("shape", "rate"), problem)
+  } else {
+    .prior_pair(sigma, c("shape", "rate"), problem)
   }
   if (!.is_positive_number(lkj)) {
     stop("'lkj' must be one positive number.")
   }
-
-  shape_scale <- function(x) stats::setNames(as.numeric(x), c("shape", "scale"))
-  shape_rate <- function(x) stats::setNames(as.numeric(x), c("shape", "rate"))
-  if (is.list(mu)) {
-    mu <- lapply(mu, shape_scale)
-  }
-  sigma <- if (is.list(sigma)) lapply(sigma, shape_rate) else shape_rate(sigma)
   return(list(alpha = alpha, mu = mu, sigma = sigma, lkj = lkj))
 }
 

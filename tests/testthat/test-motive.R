@@ -31,6 +31,37 @@ test_that("motive_priors() has the documented defaults and checks input", {
   }
 })
 
+test_that("motive_priors() reads the names of a prior's two values", {
+  # Named values may be given in either order, alone or in a list
+  expect_identical(motive_priors(sigma = c(rate = 1, shape = 3))$sigma,
+                   c(shape = 3, rate = 1))
+  expect_identical(
+    motive_priors(sigma = list(TOYA = c(rate = 1, shape = 3),
+                               SBS96 = c(shape = 4, rate = 2)))$sigma,
+    list(TOYA = c(shape = 3, rate = 1), SBS96 = c(shape = 4, rate = 2))
+  )
+  expect_identical(
+    motive_priors(mu = list(TOYA = c(scale = 100, shape = 2)))$mu,
+    list(TOYA = c(shape = 2, scale = 100))
+  )
+  # Unnamed values are taken in order
+  expect_identical(motive_priors(sigma = c(3, 1))$sigma,
+                   c(shape = 3, rate = 1))
+  expect_identical(motive_priors(mu = list(TOYA = c(2, 100)))$mu,
+                   list(TOYA = c(shape = 2, scale = 100)))
+
+  # Any other name is a mistake, such as a scale where a rate is expected
+  for (bad in list(c(shape = 3, scale = 1), c(shape = 3, 1),
+                   c(shape = 3, shape = 1))) {
+    expect_error(motive_priors(sigma = bad),
+                 regexp = "'sigma' must be two positive numbers")
+    expect_error(motive_priors(sigma = list(TOYA = bad)),
+                 regexp = "'sigma' must be two positive numbers")
+  }
+  expect_error(motive_priors(mu = list(TOYA = c(shape = 2, rate = 100))),
+               regexp = "'mu' must be NULL")
+})
+
 test_that("priors are resolved against the fitted modalities", {
   sim <- .simulate_motive()
   counts <- sim$truth$counts

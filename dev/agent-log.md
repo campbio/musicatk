@@ -950,7 +950,7 @@ The same flaw was fixed in `motet_priors()` with `.prior_pair()`
 (`R/motet.R`), which accepts the two names in either order and stops on
 any other name; `motive_priors()` could use it. A fix changes what
 `motive()` does for such calls, so it belongs in its own PR with a
-regression test.
+regression test. Fixed in 2.7.44.
 
 `motet()` selects its chains before pruning, as its spec says, so the
 signatures and activities of processes that the fit doesn't support count
