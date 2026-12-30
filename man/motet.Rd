@@ -218,11 +218,12 @@ process is pruned.
 \examples{
 data(dbs_musica)
 # Fit two processes to the SBS96 and DBS78 tables with a short
-# variational run
+# variational run. Such a run on so few samples supports neither process
+# broadly enough for the default rule, so keep both for the example.
 dbs_musica <- motet(dbs_musica,
   modality = c("SBS96", "DBS78"), num_processes = 2, algorithm = "advi",
   chains = 1, iter_sampling = 100, control = list(advi_iter = 2000),
-  verbose = FALSE
+  pruning = motet_pruning(min_contribution = 0), verbose = FALSE
 )
 # The joint model
 joint <- get_multimodal(dbs_musica, "result", "motet_2")

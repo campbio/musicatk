@@ -311,9 +311,11 @@ motet_priors <- function(alpha = NULL, mu = NULL,
 #' \code{peak_contribution} to be kept on its peak alone: one whole number
 #' of at least 1. Default \code{1}, which keeps a process confined to a
 #' single sample. With 2 or more, such a process is kept only when another
-#' sample supports it, which drops single-sample fragments of an
-#' overcomplete fit along with any process that is genuinely confined to one
-#' sample.
+#' sample supports it. The trade was measured on two 15-process fits of
+#' about 100 TCGA lung exomes each: \code{min_samples = 1} let one flat
+#' single-sample fragment through in each fit, and \code{min_samples = 2}
+#' dropped both, but also dropped one cohort's genuine single-sample
+#' process.
 #' @return A list with the entries \code{min_contribution},
 #' \code{peak_contribution}, \code{min_count} and \code{min_samples}, to
 #' pass to \code{\link{motet}}.
@@ -366,9 +368,10 @@ motet_pruning <- function(min_contribution = 0.05, peak_contribution = 0.3,
   at_peak <- cbind(seq_along(peak), peak)
   peak_count <- exposure[at_peak]
   peak_count[eligible[at_peak] == 0] <- NA_real_
-  # A peak counts only in a sample with enough mutations of the process
-  peaks <- eligible >= pruning$peak_contribution &
-    exposure >= pruning$min_count
+  # A peak counts only in a sample where the process has a share of its
+  # own and enough mutations ('eligible' is already 0 in the others), so
+  # that 'peak_samples' and 'peak_count' agree even at a threshold of 0
+  peaks <- eligible > 0 & eligible >= pruning$peak_contribution
   contribution <- data.frame(mean_share = rowMeans(share),
                              peak_share = eligible[at_peak],
                              peak_count = peak_count,
@@ -760,11 +763,12 @@ motet_pruning <- function(min_contribution = 0.05, peak_contribution = 0.3,
 #' @examples
 #' data(dbs_musica)
 #' # Fit two processes to the SBS96 and DBS78 tables with a short
-#' # variational run
+#' # variational run. Such a run on so few samples supports neither process
+#' # broadly enough for the default rule, so keep both for the example.
 #' dbs_musica <- motet(dbs_musica,
 #'   modality = c("SBS96", "DBS78"), num_processes = 2, algorithm = "advi",
 #'   chains = 1, iter_sampling = 100, control = list(advi_iter = 2000),
-#'   verbose = FALSE
+#'   pruning = motet_pruning(min_contribution = 0), verbose = FALSE
 #' )
 #' # The joint model
 #' joint <- get_multimodal(dbs_musica, "result", "motet_2")

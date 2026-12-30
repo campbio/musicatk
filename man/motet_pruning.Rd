@@ -26,9 +26,11 @@ number that is not negative. Default \code{10}.}
 \code{peak_contribution} to be kept on its peak alone: one whole number
 of at least 1. Default \code{1}, which keeps a process confined to a
 single sample. With 2 or more, such a process is kept only when another
-sample supports it, which drops single-sample fragments of an
-overcomplete fit along with any process that is genuinely confined to one
-sample.}
+sample supports it. The trade was measured on two 15-process fits of
+about 100 TCGA lung exomes each: \code{min_samples = 1} let one flat
+single-sample fragment through in each fit, and \code{min_samples = 2}
+dropped both, but also dropped one cohort's genuine single-sample
+process.}
 }
 \value{
 A list with the entries \code{min_contribution},

@@ -370,6 +370,16 @@ test_that(".motet_contribution() measures a process's share of a modality", {
   # Every sample where the process reaches peak_contribution is counted
   expect_identical(contribution(peak_contribution = 0.4)$peak_samples,
                    c(4L, 2L, 1L))
+  # A process with no mutations of its own never peaks, whatever the
+  # thresholds, so peak_samples and peak_count agree
+  empty <- rbind(MP1 = c(10, 10), MP2 = c(0, 0))
+  table <- musicatk:::.motet_contribution(
+    empty, motet_pruning(min_contribution = 0.1, peak_contribution = 0,
+                         min_count = 0)
+  )
+  expect_identical(table$peak_samples, c(2L, 0L))
+  expect_true(is.na(table$peak_count[2]))
+  expect_identical(table$kept, c(TRUE, FALSE))
   # A process is kept on its peak only in at least min_samples samples
   expect_identical(
     contribution(min_contribution = 0.5, peak_contribution = 0.4)$kept,
