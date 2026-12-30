@@ -135,18 +135,28 @@ itself evidence that two processes exclude each other. Without the offset,
 differences between samples in their total number of mutations push all
 correlations up instead.
 
-\strong{Number of processes and pruning.} \code{num_processes} can be set
-higher than the number of processes expected, as the model shrinks those
-the data don't support. After the fit, each process is kept only in the
-modalities it contributes to, and processes that contribute to none are
-dropped from the model, with a message. The rule is described and set in
-\code{\link{motet_pruning}}. The processes that are left are named
-\code{MP1}, \code{MP2}, ... in the order they were fitted. The table
-\code{diagnostics()$pruning} has a row for each fitted process and
-modality, with its share of the mutations and whether it was kept;
-its column \code{process} is the number of the process in the fit and
-\code{label} its name in the stored model. The mutations of pruned
-processes aren't given to the others.
+\strong{Number of processes and pruning.} \code{num_processes} can be
+set somewhat higher than the number of processes expected, as the model
+shrinks those the data don't support. It should still be chosen with
+care rather than set as high as possible: a model with far more
+processes than the data hold splits real processes into near-duplicates
+instead of leaving the extra ones empty, and pruning narrows that
+problem without curing it. After the fit, each process is kept only in
+the modalities it contributes to, and processes that contribute to none
+are dropped from the model, with a message. The rule is described and
+set in \code{\link{motet_pruning}}.
+
+A process keeps the number it was fitted at, so the processes of a model
+that dropped some have gaps in their names, such as \code{MP1},
+\code{MP3}, \code{MP4}. The table \code{diagnostics()$pruning} has a
+row for each fitted process and modality, with its share of the
+mutations and whether it was kept; its column \code{process} is the
+number of the process in the fit and \code{label} its name. The
+mutations of pruned processes aren't given to the others. What was
+dropped is not lost: \code{diagnostics()$unpruned} holds the posterior
+means and credible intervals of every fitted process, and
+\code{\link{motet_reprune}} applies other thresholds to the stored
+model in seconds, without fitting it again.
 
 \strong{Algorithms.} \code{"nuts"} samples the posterior with Stan's
 No-U-Turn sampler; each chain gives \code{iter_sampling} draws after
@@ -192,7 +202,8 @@ from \code{\link{get_multimodal}}, holds:
   \code{\link{sample_parameters}};
   \item credible intervals (\code{\link{credible_intervals}});
   \item diagnostics per chain and per parameter, the log posterior trace of
-  every chain, and the pruning table (\code{\link{diagnostics}});
+  every chain, the pruning table and the summaries of every fitted
+  process, pruned or not (\code{\link{diagnostics}});
   \item the settings and priors used (\code{\link{fit_settings}}).
 }
 \code{\link{plot_correlation}} and \code{\link{plot_diagnostics}} plot the
@@ -231,6 +242,6 @@ structure using multilocus genotype data. \emph{Genetics} 155, 945-959.
 }
 \seealso{
 \code{\link{motet_priors}}, \code{\link{motet_pruning}},
-\code{\link{motive}}, \code{\link{get_multimodal}},
-\code{\link{plot_correlation}}
+\code{\link{motet_reprune}}, \code{\link{motive}},
+\code{\link{get_multimodal}}, \code{\link{plot_correlation}}
 }

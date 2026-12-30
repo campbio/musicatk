@@ -265,36 +265,73 @@ motet_priors <- function(alpha = NULL, mu = NULL,
 #' \itemize{
 #'   \item its mean share over all samples is at least
 #'   \code{min_contribution}, so it is present broadly; or
-#'   \item its share is at least \code{peak_contribution} in one or more
-#'   samples where it has at least \code{min_count} mutations, so it matters
-#'   to a few samples.
+#'   \item its share is at least \code{peak_contribution} in at least
+#'   \code{min_samples} samples where it has at least \code{min_count}
+#'   mutations, so it matters to a few samples.
 #' }
 #' A process that is kept in no modality is dropped from the model. If no
 #' process passes in a modality, the one with the largest mean share is kept
 #' there, with a warning.
 #'
+#' \strong{The thresholds are shares of a modality's own mutations}, not of
+#' a sample's total burden, so a process is judged against the modality it
+#' belongs to and the defaults need not change between exome and genome
+#' data. This is deliberate: about 95% of an exome sample's mutations are
+#' SBS96, so a share of its total would be a share of its SBS96, and a
+#' process that carries most of the DBS78 mutations of a cohort would reach
+#' only about 0.02 of it.
+#'
+#' \strong{What the defaults are worth.} They were calibrated on two
+#' cohorts of about 100 TCGA lung exomes, fitted at 6, 10 and 15 processes.
+#' They are a starting point, not settled numbers: a process's mean share
+#' moves with the composition of the cohort and with its range of mutation
+#' burdens (across burden quartiles of one cohort a mismatch-repair process
+#' went from 0.24 to 0.03, a factor of 7.5). A process's mean share in a
+#' modality averages about 1/\code{num_processes}, so above roughly 20
+#' processes a fixed \code{min_contribution} of 0.05 is hard to pass and
+#' pruning is driven by the peak half of the rule. Read
+#' \code{\link{diagnostics}()$pruning} to see where each process fell, and
+#' use \code{\link{motet_reprune}} to try other thresholds without
+#' refitting.
+#'
+#' \code{min_count} is a floor in mutations on the peak half only. It is
+#' poorly calibrated for sparse modalities: when the median sample has a
+#' handful of DBS78 or IND83 mutations in total, no single process reaches
+#' 10 of them and the rule falls back on its mean half. Lower it when
+#' judging such a modality on its peaks matters.
+#'
 #' @param min_contribution Smallest mean share: one number between 0 and 1.
-#' Default \code{0.001}.
+#' Default \code{0.05}.
 #' @param peak_contribution Smallest share in a single sample: one number
-#' between 0 and 1. Default \code{0.1}.
+#' between 0 and 1. Default \code{0.3}.
 #' @param min_count Smallest number of mutations (exposure) of a process in a
 #' sample for its share there to count towards \code{peak_contribution}: one
 #' number that is not negative. Default \code{10}.
+#' @param min_samples Number of samples in which a process must reach
+#' \code{peak_contribution} to be kept on its peak alone: one whole number
+#' of at least 1. Default \code{1}, which keeps a process confined to a
+#' single sample. With 2 or more, such a process is kept only when another
+#' sample supports it, which drops single-sample fragments of an
+#' overcomplete fit along with any process that is genuinely confined to one
+#' sample.
 #' @return A list with the entries \code{min_contribution},
-#' \code{peak_contribution} and \code{min_count}, to pass to
-#' \code{\link{motet}}.
-#' @seealso \code{\link{motet}}, \code{\link{motet_priors}}
+#' \code{peak_contribution}, \code{min_count} and \code{min_samples}, to
+#' pass to \code{\link{motet}}.
+#' @seealso \code{\link{motet}}, \code{\link{motet_reprune}},
+#' \code{\link{motet_priors}}
 #' @export
 #' @examples
 #' # The default thresholds
 #' motet_pruning()
-#' # Keep only processes with at least 1% of the mutations on average, or 20%
-#' # in some sample
-#' motet_pruning(min_contribution = 0.01, peak_contribution = 0.2)
+#' # Keep only processes with at least 10% of the mutations on average, or
+#' # half of them in some sample
+#' motet_pruning(min_contribution = 0.1, peak_contribution = 0.5)
+#' # Ask for two samples before a process is kept on its peak alone
+#' motet_pruning(min_samples = 2)
 #' # Keep every process
 #' motet_pruning(min_contribution = 0)
-motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
-                          min_count = 10) {
+motet_pruning <- function(min_contribution = 0.05, peak_contribution = 0.3,
+                          min_count = 10, min_samples = 1) {
   is_number <- function(x) {
     is.numeric(x) && length(x) == 1 && is.finite(x) && x >= 0
   }
@@ -308,12 +345,16 @@ motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
   if (!is_number(min_count)) {
     stop("'min_count' must be one number that is not negative.")
   }
-  return(c(shares, list(min_count = min_count)))
+  if (!.is_count(min_samples) || !is.finite(min_samples)) {
+    stop("'min_samples' must be one whole number of at least 1.")
+  }
+  return(c(shares, list(min_count = min_count, min_samples = min_samples)))
 }
 
 # The contribution of each process to one modality, from its posterior mean
-# 'exposure' (processes x samples): the columns 'mean_share', 'peak_share' and
-# 'peak_count' of diagnostics$pruning, and whether the process passes
+# 'exposure' (processes x samples): the columns 'mean_share', 'peak_share',
+# 'peak_count' and 'peak_samples' of diagnostics$pruning, and whether the
+# process passes
 .motet_contribution <- function(exposure, pruning) {
   totals <- colSums(exposure)
   share <- sweep(exposure, 2, totals, "/")
@@ -325,36 +366,40 @@ motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
   at_peak <- cbind(seq_along(peak), peak)
   peak_count <- exposure[at_peak]
   peak_count[eligible[at_peak] == 0] <- NA_real_
+  # A peak counts only in a sample with enough mutations of the process
+  peaks <- eligible >= pruning$peak_contribution &
+    exposure >= pruning$min_count
   contribution <- data.frame(mean_share = rowMeans(share),
                              peak_share = eligible[at_peak],
-                             peak_count = peak_count, row.names = NULL)
-  # A peak counts only in a sample with enough mutations of the process
-  has_peak <- !is.na(contribution$peak_count) &
-    contribution$peak_share >= pruning$peak_contribution
-  contribution$kept <-
-    contribution$mean_share >= pruning$min_contribution | has_peak
+                             peak_count = peak_count,
+                             peak_samples = as.integer(rowSums(peaks)),
+                             row.names = NULL)
+  contribution$kept <- contribution$mean_share >= pruning$min_contribution |
+    contribution$peak_samples >= pruning$min_samples
   return(contribution)
 }
 
 # Apply the thresholds 'pruning' (from motet_pruning()) to the posterior mean
 # 'exposures' (processes x samples, named by modality). 'epsilon' (processes x
-# modalities) is only recorded. Returns 'kept' (processes x modalities, TRUE
-# where the process is stored), 'processes' (the fitted numbers of the stored
-# processes, which are renumbered in that order) and 'pruning' (the table
-# diagnostics$pruning, with one row per process and modality).
+# modalities) is only recorded. A process keeps the number it was fitted at,
+# so the labels of a pruned model can have gaps. Returns 'kept' (processes x
+# modalities, TRUE where the process is stored, with the labels as row
+# names), 'processes' (the fitted numbers of the stored processes) and
+# 'pruning' (the table diagnostics$pruning, with one row per process and
+# modality).
 .motet_prune <- function(exposures, epsilon, pruning, verbose = TRUE) {
   modalities <- names(exposures)
   n_processes <- nrow(epsilon)
+  labels <- paste0("MP", seq_len(n_processes))
   contributions <- lapply(exposures, .motet_contribution, pruning = pruning)
   kept <- vapply(contributions, `[[`, logical(n_processes), "kept")
+  rownames(kept) <- labels
   # A model needs at least one process in each modality
   rescued <- vapply(contributions, function(x) which.max(x$mean_share),
                     integer(1))[colSums(kept) == 0]
   kept[cbind(rescued, match(names(rescued), modalities))] <- TRUE
 
-  processes <- which(rowSums(kept) > 0)
-  labels <- rep(NA_character_, n_processes)
-  labels[processes] <- paste0("MP", seq_along(processes))
+  processes <- unname(which(rowSums(kept) > 0))
   for (modality in names(rescued)) {
     warning(
       "Every process fell below the pruning thresholds in modality '",
@@ -367,8 +412,9 @@ motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
     message(
       length(dropped), " of ", n_processes, " processes contributed too ",
       "little to any modality and were dropped: ",
-      .head_items(paste0("MP", dropped), end = "."),
-      " The others were renumbered from MP1; see diagnostics()$pruning."
+      .head_items(labels[dropped], end = "."),
+      " The processes that are left keep the numbers they were fitted at; ",
+      "see diagnostics()$pruning."
     )
   }
 
@@ -377,7 +423,7 @@ motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
       process = seq_len(n_processes), label = labels, modality = modality,
       epsilon = unname(epsilon[, modality]),
       contributions[[modality]][, c("mean_share", "peak_share",
-                                    "peak_count")],
+                                    "peak_count", "peak_samples")],
       kept = unname(kept[, modality]),
       dropped_process = seq_len(n_processes) %in% dropped,
       stringsAsFactors = FALSE
@@ -388,39 +434,88 @@ motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
   return(list(kept = kept, processes = processes, pruning = table))
 }
 
-# 'chain', one chain or the pooled one, with only the processes of 'kept' (from
-# .motet_prune()): the joint parameters keep every process that is stored in
-# some modality, and each modality its own. The processes are renumbered
-# MP1, MP2, ... in fitted order.
+# 'chain', one chain or the pooled one, with only the processes of 'kept'
+# (from .motet_prune(), whose row names are the labels): the joint parameters
+# keep every process that is stored in some modality, and each modality its
+# own. The processes keep the labels they were fitted with, so the labels of
+# what is left can have gaps.
 .motet_restrict <- function(chain, kept) {
-  processes <- which(rowSums(kept) > 0)
-  labels <- paste0("MP", seq_along(processes))
+  labels <- rownames(kept)[rowSums(kept) > 0]
   for (modality in names(chain$signatures)) {
-    own <- which(kept[, modality])
-    own_labels <- labels[match(own, processes)]
-    signatures <- chain$signatures[[modality]][, , own, drop = FALSE]
-    dimnames(signatures)[[3]] <- own_labels
-    chain$signatures[[modality]] <- signatures
+    own <- rownames(kept)[kept[, modality]]
+    chain$signatures[[modality]] <-
+      chain$signatures[[modality]][, , own, drop = FALSE]
     if (!is.null(chain$exposures)) {
-      exposures <- chain$exposures[[modality]][, own, , drop = FALSE]
-      dimnames(exposures)[[2]] <- own_labels
-      chain$exposures[[modality]] <- exposures
+      chain$exposures[[modality]] <-
+        chain$exposures[[modality]][, own, , drop = FALSE]
     }
   }
   for (name in names(chain$joint)) {
     draws <- chain$joint[[name]]
     if (name %in% chain$square) {
-      draws <- draws[, processes, processes, drop = FALSE]
-      dimnames(draws)[[3]] <- labels
+      draws <- draws[, labels, labels, drop = FALSE]
     } else if (length(dim(draws)) == 3) {
-      draws <- draws[, processes, , drop = FALSE]
+      draws <- draws[, labels, , drop = FALSE]
     } else {
-      draws <- draws[, processes, drop = FALSE]
+      draws <- draws[, labels, drop = FALSE]
     }
-    dimnames(draws)[[2]] <- labels
     chain$joint[[name]] <- draws
   }
   return(chain)
+}
+
+# One side of a credible interval, or a posterior mean, with only the
+# processes 'labels': a vector named by process, a processes x <other>
+# matrix, or a square processes x processes matrix
+.motet_subset_processes <- function(x, labels, square = FALSE) {
+  if (is.null(dim(x))) {
+    return(x[labels])
+  }
+  if (square) {
+    return(x[labels, labels, drop = FALSE])
+  }
+  return(x[labels, , drop = FALSE])
+}
+
+# 'interval', list(lower, upper, probs), with 'subset' applied to both bounds
+.motet_subset_interval <- function(interval, subset) {
+  interval$lower <- subset(interval$lower)
+  interval$upper <- subset(interval$upper)
+  return(interval)
+}
+
+# A summary from .multimodal_summaries() with only the processes of 'kept'
+# (from .motet_prune()), the same ones .motet_restrict() leaves in the
+# draws. 'square' names the joint parameters that are indexed by process
+# twice.
+.motet_restrict_summary <- function(summary, kept, square = "correlation") {
+  labels <- rownames(kept)[rowSums(kept) > 0]
+  for (modality in names(summary$signatures)) {
+    own <- rownames(kept)[kept[, modality]]
+    summary$signatures[[modality]] <-
+      summary$signatures[[modality]][, own, drop = FALSE]
+    summary$exposures[[modality]] <-
+      summary$exposures[[modality]][own, , drop = FALSE]
+    intervals <- summary$model_intervals[[modality]]
+    intervals$signatures <- .motet_subset_interval(
+      intervals$signatures, function(x) x[, own, drop = FALSE]
+    )
+    intervals$exposures <- .motet_subset_interval(
+      intervals$exposures, function(x) x[own, , drop = FALSE]
+    )
+    summary$model_intervals[[modality]] <- intervals
+  }
+  for (name in names(summary$parameters)) {
+    is_square <- name %in% square
+    summary$parameters[[name]] <- .motet_subset_processes(
+      summary$parameters[[name]], labels, is_square
+    )
+    summary$intervals[[name]] <- .motet_subset_interval(
+      summary$intervals[[name]],
+      function(x) .motet_subset_processes(x, labels, is_square)
+    )
+  }
+  return(summary)
 }
 
 # Argument checks ----------------------------------------------------------
@@ -440,24 +535,29 @@ motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
 
 # motet() ------------------------------------------------------------------
 
-# Store a MOTET model in 'musica'. 'counts' are the fitted tables, 'summary'
-# comes from .multimodal_summaries() and 'pooled' is the pooled chain, or NULL
-# when the draws aren't kept.
-.motet_store <- function(musica, result_name, model_id, counts, summary,
-                         diagnostics, fit_settings, pooled, overwrite) {
-  modalities <- names(counts)
-  labels <- lapply(summary$signatures, colnames)
-  signature_map <- data.frame(
-    label = unlist(labels, use.names = FALSE),
-    modality = rep(modalities, lengths(labels)),
-    signature = unlist(labels, use.names = FALSE), stringsAsFactors = FALSE
-  )
+# Store a MOTET model in 'musica'. 'summary' comes from
+# .multimodal_summaries(), restricted to the processes that are stored, and
+# 'pooled' is the pooled chain, or NULL when the draws aren't kept.
+# 'coverage' is each sample's number of mutations, or NULL without the
+# offset, and 'signature_map' the map to store, or NULL to name every
+# signature after its process.
+.motet_store <- function(musica, result_name, model_id, summary,
+                         diagnostics, fit_settings, pooled, overwrite,
+                         coverage = NULL, signature_map = NULL) {
+  modalities <- names(summary$signatures)
+  if (is.null(signature_map)) {
+    labels <- lapply(summary$signatures, colnames)
+    signature_map <- data.frame(
+      label = unlist(labels, use.names = FALSE),
+      modality = rep(modalities, lengths(labels)),
+      signature = unlist(labels, use.names = FALSE), stringsAsFactors = FALSE
+    )
+  }
   per_sample <- names(summary$parameters) == "activity"
   sample_parameters <- summary$parameters[per_sample]
-  if (fit_settings$offset) {
-    totals <- Reduce(`+`, lapply(counts, colSums))
+  if (!is.null(coverage)) {
     sample_parameters$coverage <- matrix(
-      totals, nrow = 1, dimnames = list("coverage", names(totals))
+      coverage, nrow = 1, dimnames = list("coverage", names(coverage))
     )
   }
   musica <- add_multimodal_result(musica, result_name, model_id,
@@ -524,18 +624,28 @@ motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
 #' differences between samples in their total number of mutations push all
 #' correlations up instead.
 #'
-#' \strong{Number of processes and pruning.} \code{num_processes} can be set
-#' higher than the number of processes expected, as the model shrinks those
-#' the data don't support. After the fit, each process is kept only in the
-#' modalities it contributes to, and processes that contribute to none are
-#' dropped from the model, with a message. The rule is described and set in
-#' \code{\link{motet_pruning}}. The processes that are left are named
-#' \code{MP1}, \code{MP2}, ... in the order they were fitted. The table
-#' \code{diagnostics()$pruning} has a row for each fitted process and
-#' modality, with its share of the mutations and whether it was kept;
-#' its column \code{process} is the number of the process in the fit and
-#' \code{label} its name in the stored model. The mutations of pruned
-#' processes aren't given to the others.
+#' \strong{Number of processes and pruning.} \code{num_processes} can be
+#' set somewhat higher than the number of processes expected, as the model
+#' shrinks those the data don't support. It should still be chosen with
+#' care rather than set as high as possible: a model with far more
+#' processes than the data hold splits real processes into near-duplicates
+#' instead of leaving the extra ones empty, and pruning narrows that
+#' problem without curing it. After the fit, each process is kept only in
+#' the modalities it contributes to, and processes that contribute to none
+#' are dropped from the model, with a message. The rule is described and
+#' set in \code{\link{motet_pruning}}.
+#'
+#' A process keeps the number it was fitted at, so the processes of a model
+#' that dropped some have gaps in their names, such as \code{MP1},
+#' \code{MP3}, \code{MP4}. The table \code{diagnostics()$pruning} has a
+#' row for each fitted process and modality, with its share of the
+#' mutations and whether it was kept; its column \code{process} is the
+#' number of the process in the fit and \code{label} its name. The
+#' mutations of pruned processes aren't given to the others. What was
+#' dropped is not lost: \code{diagnostics()$unpruned} holds the posterior
+#' means and credible intervals of every fitted process, and
+#' \code{\link{motet_reprune}} applies other thresholds to the stored
+#' model in seconds, without fitting it again.
 #'
 #' \strong{Algorithms.} \code{"nuts"} samples the posterior with Stan's
 #' No-U-Turn sampler; each chain gives \code{iter_sampling} draws after
@@ -581,7 +691,8 @@ motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
 #'   \code{\link{sample_parameters}};
 #'   \item credible intervals (\code{\link{credible_intervals}});
 #'   \item diagnostics per chain and per parameter, the log posterior trace of
-#'   every chain, and the pruning table (\code{\link{diagnostics}});
+#'   every chain, the pruning table and the summaries of every fitted
+#'   process, pruned or not (\code{\link{diagnostics}});
 #'   \item the settings and priors used (\code{\link{fit_settings}}).
 #' }
 #' \code{\link{plot_correlation}} and \code{\link{plot_diagnostics}} plot the
@@ -643,8 +754,8 @@ motet_pruning <- function(min_contribution = 0.001, peak_contribution = 0.1,
 #' Pritchard JK, Stephens M, Donnelly P (2000). Inference of population
 #' structure using multilocus genotype data. \emph{Genetics} 155, 945-959.
 #' @seealso \code{\link{motet_priors}}, \code{\link{motet_pruning}},
-#' \code{\link{motive}}, \code{\link{get_multimodal}},
-#' \code{\link{plot_correlation}}
+#' \code{\link{motet_reprune}}, \code{\link{motive}},
+#' \code{\link{get_multimodal}}, \code{\link{plot_correlation}}
 #' @export
 #' @examples
 #' data(dbs_musica)
@@ -732,19 +843,22 @@ motet <- function(musica, modality, num_processes,
                              .motet_matcher)
   rm(extracted)
 
-  # Prune, then summarize what is left under its new labels
+  # Summarize every fitted process, then prune and keep what is left. The
+  # summaries of the processes that are dropped are stored too, so that
+  # motet_reprune() can apply another rule without a refit.
   pooled <- .pool_chains(selected$chains, selected$kept)
   pooled$exposures <- .motet_exposures(pooled)
-  pruned <- .motet_prune(lapply(pooled$exposures, .mean_over_draws),
-                         .mean_over_draws(pooled$joint$epsilon), pruning,
-                         verbose)
+  unpruned <- .multimodal_summaries(pooled, control$probs)
+  pruned <- .motet_prune(unpruned$exposures, unpruned$parameters$epsilon,
+                         pruning, verbose)
+  summary <- .motet_restrict_summary(unpruned, pruned$kept)
   pooled <- .motet_restrict(pooled, pruned$kept)
   selected$chains <- lapply(selected$chains, .motet_restrict,
                             kept = pruned$kept)
-  summary <- .multimodal_summaries(pooled, control$probs)
   diagnostics <- .multimodal_diagnostics(selected, algorithm, control,
                                          lp_trace)
   diagnostics$pruning <- pruned$pruning
+  diagnostics$unpruned <- unpruned
   fit_settings <- list(
     engine = "stan", algorithm = algorithm, seed = seed, chains = chains,
     iter_warmup = iter_warmup, iter_sampling = iter_sampling,
@@ -754,6 +868,233 @@ motet <- function(musica, modality, num_processes,
     dropped_samples = aligned$dropped, runtime = runtime,
     versions = .fit_versions()
   )
-  .motet_store(musica, result_name, model_id, counts, summary, diagnostics,
-               fit_settings, if (keep_draws) pooled else NULL, overwrite)
+  coverage <- if (offset) Reduce(`+`, lapply(counts, colSums)) else NULL
+  .motet_store(musica, result_name, model_id, summary, diagnostics,
+               fit_settings, if (keep_draws) pooled else NULL, overwrite,
+               coverage = coverage)
+}
+
+# motet_reprune() ----------------------------------------------------------
+
+# The (process, modality) pairs that a stored MOTET model holds, from its
+# 'map' (signature_map), shaped like the 'kept' of .motet_prune()
+.motet_stored_pairs <- function(map, kept) {
+  stored <- matrix(FALSE, nrow(kept), ncol(kept), dimnames = dimnames(kept))
+  rows <- map$label %in% rownames(stored) & map$modality %in% colnames(stored)
+  stored[cbind(map$label[rows], map$modality[rows])] <- TRUE
+  return(stored)
+}
+
+# The stored draws of a MOTET model laid out as a pooled chain, so that
+# .motet_restrict() can subset them. The signatures of a modality are put
+# back under the labels of 'map' (its signature_map), which are what the
+# joint parameters and the pruning rule use, whatever they were named.
+.motet_draws_as_chain <- function(draws, map) {
+  modality_draws <- as.list(draws$modality)
+  labelled <- function(modality, part, dim) {
+    values <- modality_draws[[modality]][[part]]
+    rows <- map$modality == modality
+    dimnames(values)[[dim]] <- map$label[rows][
+      match(dimnames(values)[[dim]], map$signature[rows])
+    ]
+    return(values)
+  }
+  modalities <- stats::setNames(nm = names(modality_draws))
+  return(list(
+    chain = draws$chain,
+    signatures = lapply(modalities, labelled, part = "signatures", dim = 3),
+    exposures = lapply(modalities, labelled, part = "exposures", dim = 2),
+    joint = as.list(draws$joint), square = "correlation"
+  ))
+}
+
+# The draws of the model 'joint' restricted to 'kept' (from .motet_prune()),
+# or NULL when it has none or when 'kept' restores a process the model
+# doesn't hold, which its draws can't be rebuilt for
+.motet_reprune_draws <- function(joint, kept, verbose) {
+  draws <- posterior_draws(joint)
+  if (length(draws) == 0) {
+    return(NULL)
+  }
+  map <- signature_map(joint)
+  stored <- .motet_stored_pairs(map, kept)
+  if (any(kept & !stored)) {
+    if (verbose) {
+      message(
+        "The stored draws hold only the processes of the model as it ",
+        "stands, so they were dropped. Fit again with keep_draws = TRUE ",
+        "for draws of the processes this rule restores."
+      )
+    }
+    return(NULL)
+  }
+  return(.motet_restrict(.motet_draws_as_chain(draws, map), kept))
+}
+
+# One side of a credible interval with 'names' along dimension 'dim'
+.motet_rename_interval <- function(interval, names, dim) {
+  dimnames(interval$lower)[[dim]] <- names
+  dimnames(interval$upper)[[dim]] <- names
+  return(interval)
+}
+
+# The 'summary' and 'pooled' draws of a re-pruned model under the names the
+# model gave its signatures ('map', its signature_map): a process the model
+# held keeps the name it had there, and one it didn't hold keeps its label.
+# Returns the summary, the draws and the signature_map to store.
+.motet_reprune_names <- function(summary, pooled, map) {
+  rows <- list()
+  for (modality in names(summary$signatures)) {
+    labels <- colnames(summary$signatures[[modality]])
+    names <- labels
+    held <- match(paste(labels, modality), paste(map$label, map$modality))
+    names[!is.na(held)] <- map$signature[held[!is.na(held)]]
+    rows[[modality]] <- data.frame(
+      label = labels, modality = modality, signature = names,
+      stringsAsFactors = FALSE
+    )
+    if (identical(names, labels)) {
+      next
+    }
+    colnames(summary$signatures[[modality]]) <- names
+    rownames(summary$exposures[[modality]]) <- names
+    intervals <- summary$model_intervals[[modality]]
+    intervals$signatures <- .motet_rename_interval(intervals$signatures,
+                                                   names, 2)
+    intervals$exposures <- .motet_rename_interval(intervals$exposures,
+                                                  names, 1)
+    summary$model_intervals[[modality]] <- intervals
+    if (!is.null(pooled)) {
+      dimnames(pooled$signatures[[modality]])[[3]] <- names
+      dimnames(pooled$exposures[[modality]])[[2]] <- names
+    }
+  }
+  signature_map <- do.call(rbind, rows)
+  rownames(signature_map) <- NULL
+  return(list(summary = summary, pooled = pooled,
+              signature_map = signature_map))
+}
+
+# Say which processes the new rule drops and restores, relative to the model
+# as it stands
+.motet_reprune_message <- function(model_id, map, pruned) {
+  stored <- unique(map$label)
+  kept <- rownames(pruned$kept)[rowSums(pruned$kept) > 0]
+  dropped <- setdiff(stored, kept)
+  restored <- setdiff(kept, stored)
+  message(
+    "Re-pruned '", model_id, "': ", length(kept), " of ",
+    nrow(pruned$kept), " fitted processes are stored",
+    if (length(dropped) > 0) paste0("; dropped ", .head_items(dropped)),
+    if (length(restored) > 0) paste0("; restored ", .head_items(restored)),
+    ". See diagnostics()$pruning."
+  )
+}
+
+#' Prune a stored MOTET model again, without fitting it again
+#'
+#' Applies another pruning rule to a model fitted with \code{\link{motet}},
+#' using the summaries of every fitted process that the fit kept in
+#' \code{\link{diagnostics}()$unpruned}. It takes seconds, where a refit
+#' takes minutes, and it can both drop processes the model stores and
+#' restore processes it dropped.
+#'
+#' @details
+#' The processes keep the numbers they were fitted at, so a process has the
+#' same label in the re-pruned model as in the model it came from, and the
+#' two can be compared process by process. Names given with
+#' \code{\link{name_signatures}} are carried across; a process the model
+#' didn't hold comes back under its \code{MP<k>} label.
+#'
+#' \strong{What is restored is a summary.} \code{diagnostics()$unpruned}
+#' holds the posterior means and credible intervals of every fitted process,
+#' not its draws, so a re-pruned model has the same signatures, exposures
+#' and intervals as a fit pruned that way, but posterior draws only when the
+#' new rule keeps a subset of the processes the model already stores. When
+#' it restores one, the draws are dropped, with a message. The per-parameter
+#' diagnostics describe the fit, not the stored processes: they can hold
+#' rows for a process the model no longer stores, and none for a restored
+#' one, as R-hat needs the chains separately and only the pooled draws are
+#' kept.
+#'
+#' @param musica A \linkS4class{musica} object holding the model.
+#' @param model_id The name of a model fitted with \code{\link{motet}}.
+#' @param pruning The rule to apply, from \code{\link{motet_pruning}}.
+#' Default \code{motet_pruning()}.
+#' @param result_name Name of the result list entry holding the model.
+#' Default \code{"result"}.
+#' @param new_model_id Name to store the re-pruned model under, so that two
+#' prunings of one fit can be compared. Default \code{NULL}, which replaces
+#' the model at \code{model_id}.
+#' @param overwrite If \code{TRUE}, a model already stored at
+#' \code{new_model_id} is replaced. Default \code{FALSE}.
+#' @param verbose If \code{TRUE}, messages say which processes the rule
+#' drops and restores. Default \code{TRUE}.
+#' @return The \linkS4class{musica} object with the re-pruned model.
+#' @seealso \code{\link{motet}}, \code{\link{motet_pruning}}
+#' @export
+#' @examples
+#' data(dbs_musica)
+#' # Fit three processes with a short variational run
+#' dbs_musica <- motet(dbs_musica,
+#'   modality = c("SBS96", "DBS78"), num_processes = 3, algorithm = "advi",
+#'   chains = 1, iter_sampling = 100, control = list(advi_iter = 2000),
+#'   verbose = FALSE
+#' )
+#' # Keep every process the fit found, with no threshold on its share
+#' dbs_musica <- motet_reprune(dbs_musica,
+#'   model_id = "motet_3", pruning = motet_pruning(min_contribution = 0),
+#'   new_model_id = "motet_3_all"
+#' )
+#' # Where each process fell under the new rule
+#' joint <- get_multimodal(dbs_musica, "result", "motet_3_all")
+#' diagnostics(joint)$pruning
+motet_reprune <- function(musica, model_id, pruning = motet_pruning(),
+                          result_name = "result", new_model_id = NULL,
+                          overwrite = FALSE, verbose = TRUE) {
+  musica <- .update_musica(musica)
+  joint <- get_multimodal(musica, result_name, model_id)
+  if (!identical(.model_method(joint), "motet")) {
+    stop("'model_id' must name a model fitted with motet().")
+  }
+  unpruned <- diagnostics(joint)$unpruned
+  if (is.null(unpruned)) {
+    stop("This model was fitted before musicatk 2.7.45 and did not keep ",
+         "its unpruned processes; refit it to re-prune.")
+  }
+  pruning <- .check_made_with(pruning, "pruning", motet_pruning,
+                              "motet_pruning")
+  if (!is.null(new_model_id) && !.is_single_string(new_model_id)) {
+    stop("'new_model_id' must be NULL or a single non-empty string.")
+  }
+  .check_flag(overwrite, "overwrite")
+  .check_flag(verbose, "verbose")
+
+  pruned <- .motet_prune(unpruned$exposures, unpruned$parameters$epsilon,
+                         pruning, verbose = FALSE)
+  map <- signature_map(joint)
+  if (verbose) {
+    .motet_reprune_message(model_id, map, pruned)
+  }
+  renamed <- .motet_reprune_names(
+    .motet_restrict_summary(unpruned, pruned$kept),
+    .motet_reprune_draws(joint, pruned$kept, verbose), map
+  )
+
+  settings <- fit_settings(joint)
+  settings$pruning <- pruning
+  settings$kept_processes <- pruned$processes
+  model_diagnostics <- as.list(diagnostics(joint))
+  model_diagnostics$pruning <- pruned$pruning
+  coverage <- sample_parameters(joint)$coverage
+  if (!is.null(coverage)) {
+    coverage <- stats::setNames(coverage[1, ], colnames(coverage))
+  }
+  .motet_store(
+    musica, result_name,
+    if (is.null(new_model_id)) model_id else new_model_id,
+    renamed$summary, model_diagnostics, settings, renamed$pooled,
+    overwrite = is.null(new_model_id) || overwrite, coverage = coverage,
+    signature_map = renamed$signature_map
+  )
 }

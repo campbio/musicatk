@@ -44,6 +44,10 @@ NULL
 #'   \item \code{diagnostics}, for Bayesian fits: \code{per_chain} (a
 #'   data.frame with one row per chain) and \code{per_parameter} (a
 #'   data.frame with one row per parameter). Empty when not computed.
+#'   \code{\link{motet}} adds \code{pruning}, a row per fitted process and
+#'   modality, and \code{unpruned}, the posterior means and credible
+#'   intervals of every fitted process, which
+#'   \code{\link{motet_reprune}} prunes again.
 #'   \item \code{fit_settings}: at least \code{engine} (such as
 #'   \code{"stan"}), \code{algorithm} (such as \code{"nuts"}), \code{seed}
 #'   and \code{versions} (a named character vector of package and engine
@@ -395,6 +399,12 @@ setValidity("multimodal_model", .valid_multimodal_model)
     return(S4Vectors::SimpleList())
   }
   return(collection@multimodal)
+}
+
+# The method a multimodal model was fitted with, such as "motet". Every
+# read of the slot outside this file goes through this helper.
+.model_method <- function(joint) {
+  return(joint@method)
 }
 
 # 'model_id' when the collection has a joint model of that ID that includes
