@@ -340,11 +340,15 @@ minutes.
 - **`diagnostics$per_parameter`** is carried across unchanged and
   describes the fit. `motet()` computes it over **every fitted process**,
   before the chains are restricted, so a restored process has its R-hat
-  and ESS and a dropped one keeps them; R-hat is warned about only for
-  the stored processes (`.multimodal_diagnostics(warn_on =)`, given the
-  names from `.motet_stored_parameters()`). A re-pruned model therefore
-  carries exactly the per-parameter table that a fit at the new rule
-  would have. (The first version of this spec computed it over the kept
+  and ESS and a dropped one keeps them. A column `stored` marks the
+  parameters of the stored processes (`.multimodal_diagnostics(warn_on =)`,
+  given the names from `.motet_stored_parameters()`); only those are
+  warned about and drawn by `plot_diagnostics(type = "parameters")`.
+  `motet_reprune()` recomputes `stored` for its rule, from the posterior
+  means in `diagnostics$unpruned` (`.motet_summary_as_chain()`), and
+  warns about R-hat as `motet()` would (`.warn_high_rhat()`), so a
+  re-pruned model carries exactly the per-parameter table, and gives the
+  warnings, that a fit at the new rule would. (The first version of this spec computed it over the kept
   processes only, so a restored process had none; it can't be recomputed
   in `motet_reprune()`, as R-hat needs the chains separately and only the
   pooled draws survive, but `motet()` still has them.)
@@ -354,13 +358,13 @@ minutes.
   and exposures. A restored process, which had no name, keeps its `MP<k>`
   label. The first draft of this spec stopped with an error here; stable
   numbers make the error unnecessary. One clash remains: a name given by
-  hand that is the label of a process the new rule restores (`MP3`
-  renamed `"MP2"`, then `MP2` restored). That stops with an error asking
-  for a rename with `name_signatures()` first.
+  hand that is the label of a process the new rule adds to the modality
+  (`MP3` renamed `"MP2"`, then `MP2` restored or added there). That stops
+  with an error asking for a rename with `name_signatures()` first.
 - `verbose` messages which processes the new rule drops and restores
   relative to the model as it stands, and, for processes in both, which
-  it removes from or adds to a modality. All messages come after every
-  check that can fail.
+  it removes from or adds to a modality. All messages, and the rule's
+  own warnings, come after every check that can fail.
 
 `motet()` itself does not change its storage path: it prunes once, as
 now, and the new entry rides along.
@@ -432,9 +436,12 @@ function.
    - the message on hand-built inputs, including a process removed from
      and one added to a modality;
    - on NUTS: a fit at a strict rule keeps per-parameter diagnostics for
-     every fitted process, warns about R-hat only for the stored ones,
+     every fitted process, marks and warns about only the stored ones,
      and matches, in every diagnostic but timing, a looser fit re-pruned
-     to the same rule.
+     to the same rule; re-pruning back marks the restored processes and
+     checks their R-hat;
+   - `plot_diagnostics(type = "parameters")` leaves out rows not marked
+     `stored`.
 7. The existing end-to-end expectations that assert
    `paste0("MP", seq_along(...))` are updated to the fitted numbers, and
    the ADVI test that prunes to one process per modality is updated to
@@ -499,7 +506,9 @@ weak at large K.
     sample is still kept. Its other defaults change from 0.001 and 0.1 to
     0.05 and 0.3.
 - `diagnostics()$per_parameter` covers every fitted process, stored or
-  not, so a process `motet_reprune()` restores has its R-hat and ESS.
+  not, so a process `motet_reprune()` restores has its R-hat and ESS;
+  its column `stored` marks the stored ones, which alone are warned
+  about and plotted.
 - The processes of a `motet()` model **keep the numbers they had in the
   fit**, so a model that dropped some has gaps in its labels, such as
   `MP1`, `MP3`, `MP4`. They used to be renumbered from `MP1`.
@@ -514,10 +523,13 @@ weak at large K.
 An external review (Gemini, 2026-12-30) of this spec and its
 implementation led to these changes, all on this branch:
 
-- `diagnostics$per_parameter` covers every fitted process (see
-  `motet_reprune()` above).
-- The help no longer says the priors shrink unsupported processes to
-  zero. The inverse-Gamma prior on `mu` has almost no weight near zero,
+- `diagnostics$per_parameter` covers every fitted process, with a
+  `stored` column that the warnings, the plot and `motet_reprune()` use
+  (see `motet_reprune()` above). The code review of these changes found
+  that without it a restored process went unchecked for R-hat and the
+  plot showed processes that were never warned about.
+- The help, and the comment on the `mu` prior in `motet_priors()`, no
+  longer say the priors shrink unsupported processes to zero. The inverse-Gamma prior on `mu` has almost no weight near zero,
   which is why ARD does not prune here (see "Background"); the help says
   pruning does it.
 - The `min_count` caveat now says that it overrides `min_samples` in
@@ -526,6 +538,8 @@ implementation led to these changes, all on this branch:
   cover changes within a modality and come after every check; the
   name clash above stops with a clear error; the `overwrite` help says
   it doesn't apply without `new_model_id`.
+- The `motet()` example's comment no longer says two processes can both
+  fail the default rule.
 - NEWS no longer says the old thresholds restore the old behaviour
   "exactly", as the labels differ.
 - Tests: the NUTS end-to-end test no longer assumes `MP1` and `MP2`
