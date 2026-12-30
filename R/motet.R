@@ -1162,12 +1162,13 @@ motet_reprune <- function(musica, model_id, pruning = motet_pruning(),
   }
 
   # The rule's warnings wait until every check has passed
-  rule_warnings <- list()
+  held <- new.env(parent = emptyenv())
+  held$warnings <- list()
   pruned <- withCallingHandlers(
     .motet_prune(unpruned$exposures, unpruned$parameters$epsilon, pruning,
                  verbose = FALSE),
     warning = function(w) {
-      rule_warnings[[length(rule_warnings) + 1]] <<- w
+      held$warnings <- c(held$warnings, list(w))
       invokeRestart("muffleWarning")
     }
   )
@@ -1176,7 +1177,7 @@ motet_reprune <- function(musica, model_id, pruning = motet_pruning(),
   renamed <- .motet_reprune_names(
     .motet_restrict_summary(unpruned, pruned$kept), draws$pooled, map
   )
-  for (w in rule_warnings) {
+  for (w in held$warnings) {
     warning(w)
   }
   if (verbose) {

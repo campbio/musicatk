@@ -1256,7 +1256,9 @@ test_that("motet_reprune() keeps the names given to the signatures", {
   # A name that is the label of a process the rule adds to the modality is
   # refused, before any warning from the rule is given
   taken <- setdiff(paste0("MP", 1:4), sbs$label)[1]
-  clash <- name_signatures(tight, "motet",
+  # name_signatures() also renames in its argument (#205), so rename a copy
+  clash <- tight
+  clash <- name_signatures(clash, "motet",
                            c(taken, sbs$signature[-1]), modality = "SBS96")
   real <- musicatk:::.motet_prune
   local_mocked_bindings(.motet_prune = function(...) {
@@ -1272,4 +1274,9 @@ test_that("motet_reprune() keeps the names given to the signatures", {
     ),
     fixed = TRUE
   ))
+  # Without the clash, the rule's warnings are given after all
+  expect_warning(
+    motet_reprune(tight, "motet", motet_pruning(0), verbose = FALSE),
+    "a rescue", fixed = TRUE
+  )
 })
