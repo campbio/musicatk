@@ -926,8 +926,9 @@ motet <- function(musica, modality, num_processes,
     if (verbose) {
       message(
         "The stored draws hold only the processes of the model as it ",
-        "stands, so they were dropped. Fit again with keep_draws = TRUE ",
-        "for draws of the processes this rule restores."
+        "stands, so they were dropped. Only a new fit under this rule, ",
+        "with keep_draws = TRUE, can give draws of the processes it ",
+        "restores."
       )
     }
     return(NULL)
@@ -1015,11 +1016,21 @@ motet <- function(musica, modality, num_processes,
 #' not its draws, so a re-pruned model has the same signatures, exposures
 #' and intervals as a fit pruned that way, but posterior draws only when the
 #' new rule keeps a subset of the processes the model already stores. When
-#' it restores one, the draws are dropped, with a message. The per-parameter
-#' diagnostics describe the fit, not the stored processes: they can hold
-#' rows for a process the model no longer stores, and none for a restored
-#' one, as R-hat needs the chains separately and only the pooled draws are
-#' kept.
+#' it restores one, the draws are dropped, with a message, and only a new
+#' fit can bring them back. The model is rebuilt from the fit, so anything
+#' changed in it afterwards with \code{signatures<-}, \code{exposures<-} or
+#' \code{credible_intervals<-} is replaced by the fitted values; names from
+#' \code{\link{name_signatures}} are the exception and are carried over.
+#'
+#' \strong{What describes the fit, not the stored model.}
+#' \code{\link{fit_settings}} keeps the fit's \code{runtime} and the
+#' diagnostics per chain are those of the fit. The per-parameter
+#' diagnostics describe it too, rather than the stored processes: they can
+#' hold rows for a process the model no longer stores, and none for a
+#' restored one, as R-hat needs the chains separately and only the pooled
+#' draws are kept. With \code{new_model_id = NULL} the model at
+#' \code{model_id} is replaced, draws and all; pass a name to keep both and
+#' compare them.
 #'
 #' @param musica A \linkS4class{musica} object holding the model.
 #' @param model_id The name of a model fitted with \code{\link{motet}}.
@@ -1039,13 +1050,14 @@ motet <- function(musica, modality, num_processes,
 #' @export
 #' @examples
 #' data(dbs_musica)
-#' # Fit three processes with a short variational run
+#' # Fit three processes with a short variational run. On five samples the
+#' # default rule keeps only the one process that carries the mutations.
 #' dbs_musica <- motet(dbs_musica,
 #'   modality = c("SBS96", "DBS78"), num_processes = 3, algorithm = "advi",
 #'   chains = 1, iter_sampling = 100, control = list(advi_iter = 2000),
 #'   verbose = FALSE
 #' )
-#' # Keep every process the fit found, with no threshold on its share
+#' # Look at the other two again, with no threshold on a process's share
 #' dbs_musica <- motet_reprune(dbs_musica,
 #'   model_id = "motet_3", pruning = motet_pruning(min_contribution = 0),
 #'   new_model_id = "motet_3_all"
