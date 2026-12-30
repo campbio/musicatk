@@ -413,6 +413,17 @@ test_that("plot_diagnostics() shows R-hat and ESS by parameter group", {
   threshold <- .layer_data_of(p, "GeomHline")
   expect_identical(as.character(threshold$metric), "Split R-hat")
   expect_no_error(ggplot2::ggplot_build(p))
+  # Parameters the model doesn't store, such as those of the processes
+  # motet() pruned, are left out
+  diagnostics <- .toy_diagnostics()
+  parameters <- diagnostics$per_parameter$parameter
+  diagnostics$per_parameter$stored <- !startsWith(parameters, "signatures")
+  stored <- plot_diagnostics(
+    .toy_motive(musica, diagnostics = diagnostics, overwrite = TRUE),
+    "motive_toy", type = "parameters"
+  )
+  expect_false("signatures" %in% as.character(stored$data$group))
+  expect_true("mu" %in% as.character(stored$data$group))
   groups <- musicatk:::.parameter_groups(c("zeta[1]", "mu[a]", "alpha"))
   expect_identical(levels(groups), c("mu", "alpha", "zeta"))
   # MOTET's groups keep the order they are stored in

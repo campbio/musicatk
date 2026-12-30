@@ -944,7 +944,8 @@
 # diagnostics$lp_trace, from the selected chains; warns about divergences
 # and high R-hat in the kept draws, naming the core parameters among them.
 # 'warn_on', when given, names the only parameters whose R-hat is warned
-# about; the table still has every parameter.
+# about, those of the processes a model stores; the table still has every
+# parameter, and marks those in a column 'stored'.
 .multimodal_diagnostics <- function(selected, algorithm, control,
                                     lp_trace = NULL, warn_on = NULL) {
   per_chain <- selected$per_chain[, c(
@@ -963,16 +964,25 @@
     warning(divergent, " divergent transitions in the kept chains. ",
             "Consider raising control$adapt_delta.", call. = FALSE)
   }
-  per_parameter <- diagnostics$per_parameter
   if (!is.null(warn_on)) {
-    per_parameter <- per_parameter[per_parameter$parameter %in% warn_on, ]
+    diagnostics$per_parameter$stored <-
+      diagnostics$per_parameter$parameter %in% warn_on
   }
-  high_rhat <- per_parameter$parameter[
-    which(per_parameter$rhat > control$rhat_threshold)
-  ]
+  .warn_high_rhat(diagnostics$per_parameter, control$rhat_threshold)
+  return(diagnostics)
+}
+
+# Warn about the parameters of 'per_parameter' (diagnostics$per_parameter)
+# with R-hat above 'threshold', naming the core parameters among them. Only
+# the rows marked 'stored' count, when the table has that column.
+.warn_high_rhat <- function(per_parameter, threshold) {
+  if (!is.null(per_parameter$stored)) {
+    per_parameter <- per_parameter[per_parameter$stored, ]
+  }
+  high_rhat <- per_parameter$parameter[which(per_parameter$rhat > threshold)]
   if (length(high_rhat) > 0) {
-    warning(length(high_rhat), " parameters have R-hat above ",
-            control$rhat_threshold, " in the kept draws.", call. = FALSE)
+    warning(length(high_rhat), " parameters have R-hat above ", threshold,
+            " in the kept draws.", call. = FALSE)
   }
   core <- high_rhat[sub("\\[.*$", "", high_rhat) %in% .core_parameters]
   if (length(core) > 0) {
@@ -980,7 +990,7 @@
             .head_items(core), "), which affect every sample. Check them ",
             "with plot_diagnostics(type = \"parameters\").", call. = FALSE)
   }
-  return(diagnostics)
+  return(invisible(NULL))
 }
 
 # The draws slot (ADR 0008) from a pooled chain

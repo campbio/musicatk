@@ -492,6 +492,21 @@ motet_pruning <- function(min_contribution = 0.05, peak_contribution = 0.3,
   return(colnames(.chain_scalars(.motet_restrict(chain, kept))))
 }
 
+# The posterior means of 'summary' (from .multimodal_summaries()) as a chain
+# of one draw, holding the signatures and joint parameters, for
+# .motet_stored_parameters() where there are no draws
+.motet_summary_as_chain <- function(summary) {
+  as_draw <- function(x) {
+    if (is.null(dim(x))) {
+      return(matrix(x, nrow = 1, dimnames = list(NULL, names(x))))
+    }
+    return(array(x, c(1, dim(x)), c(list(NULL), dimnames(x))))
+  }
+  return(list(signatures = lapply(summary$signatures, as_draw),
+              joint = lapply(summary$parameters, as_draw),
+              square = "correlation"))
+}
+
 # One side of a credible interval, or a posterior mean, with only the
 # processes 'labels': a vector named by process, a processes x <other>
 # matrix, or a square processes x processes matrix
@@ -722,8 +737,9 @@ motet_pruning <- function(min_contribution = 0.05, peak_contribution = 0.3,
 #'   \item diagnostics per chain and per parameter, the log posterior trace of
 #'   every chain, the pruning table and the summaries of every fitted
 #'   process, pruned or not (\code{\link{diagnostics}}). The per-parameter
-#'   diagnostics cover every fitted process too, though R-hat is warned
-#'   about only for the stored ones;
+#'   diagnostics cover every fitted process too, with a column
+#'   \code{stored} marking the stored ones, which alone are warned about
+#'   and plotted;
 #'   \item the settings and priors used (\code{\link{fit_settings}}).
 #' }
 #' \code{\link{plot_correlation}} and \code{\link{plot_diagnostics}} plot the
@@ -986,8 +1002,8 @@ motet <- function(musica, modality, num_processes,
     if (length(clash) > 0) {
       stop(
         "The signature '", clash[1], "' of modality '", modality, "' is ",
-        "named like the process ", clash[1], ", which this rule restores. ",
-        "Rename it with name_signatures() first."
+        "named like the process ", clash[1], ", which this rule adds to ",
+        "that modality. Rename it with name_signatures() first."
       )
     }
     rows[[modality]] <- data.frame(
@@ -1079,9 +1095,11 @@ motet <- function(musica, modality, num_processes,
 #' diagnostics per chain and per parameter are those of the fit. The
 #' per-parameter diagnostics cover every fitted process, so a restored
 #' process has its R-hat and effective sample sizes, and a dropped one keeps
-#' them. With \code{new_model_id = NULL} the model at \code{model_id} is
-#' replaced, draws and all, whatever \code{overwrite} says; pass a name to
-#' keep both and compare them.
+#' them; their column \code{stored} is updated, and R-hat is warned about
+#' for the stored processes, as a fit at the new rule would. With
+#' \code{new_model_id = NULL} the model at \code{model_id} is replaced,
+#' draws and all, whatever \code{overwrite} says; pass a name to keep both
+#' and compare them.
 #'
 #' @param musica A \linkS4class{musica} object holding the model.
 #' @param model_id The name of a model fitted with \code{\link{motet}}.
@@ -1143,13 +1161,24 @@ motet_reprune <- function(musica, model_id, pruning = motet_pruning(),
                                   names(unpruned$signatures))
   }
 
-  pruned <- .motet_prune(unpruned$exposures, unpruned$parameters$epsilon,
-                         pruning, verbose = FALSE)
+  # The rule's warnings wait until every check has passed
+  rule_warnings <- list()
+  pruned <- withCallingHandlers(
+    .motet_prune(unpruned$exposures, unpruned$parameters$epsilon, pruning,
+                 verbose = FALSE),
+    warning = function(w) {
+      rule_warnings[[length(rule_warnings) + 1]] <<- w
+      invokeRestart("muffleWarning")
+    }
+  )
   map <- signature_map(joint)
   draws <- .motet_reprune_draws(joint, pruned$kept)
   renamed <- .motet_reprune_names(
     .motet_restrict_summary(unpruned, pruned$kept), draws$pooled, map
   )
+  for (w in rule_warnings) {
+    warning(w)
+  }
   if (verbose) {
     .motet_reprune_message(model_id, map, pruned)
     if (draws$dropped) {
@@ -1167,6 +1196,16 @@ motet_reprune <- function(musica, model_id, pruning = motet_pruning(),
   settings$kept_processes <- pruned$processes
   model_diagnostics <- as.list(diagnostics(joint))
   model_diagnostics$pruning <- pruned$pruning
+  # The per-parameter diagnostics cover every fitted process; mark those
+  # now stored, and warn about their R-hat as a fit at this rule would
+  per_parameter <- model_diagnostics$per_parameter
+  if (!is.null(per_parameter)) {
+    stored <- .motet_stored_parameters(.motet_summary_as_chain(unpruned),
+                                       pruned$kept)
+    per_parameter$stored <- per_parameter$parameter %in% stored
+    model_diagnostics$per_parameter <- per_parameter
+    .warn_high_rhat(per_parameter, settings$control$rhat_threshold)
+  }
   coverage <- sample_parameters(joint)$coverage
   if (!is.null(coverage)) {
     coverage <- stats::setNames(coverage[1, ], colnames(coverage))

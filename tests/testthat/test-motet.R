@@ -573,6 +573,14 @@ test_that("the parameters of the stored processes are named as in the table", {
   )))
   expect_true(all(c("mu[MP3]", "correlation[MP1,MP4]") %in% stored))
   expect_false(any(grepl("MP2", stored)))
+  # The same names come from the posterior means, as motet_reprune() has
+  # no draws
+  with_exposures <- chain
+  with_exposures$exposures <- musicatk:::.motet_exposures(chain)
+  summary <- musicatk:::.multimodal_summaries(with_exposures, c(0.025, 0.975))
+  expect_setequal(musicatk:::.motet_stored_parameters(
+    musicatk:::.motet_summary_as_chain(summary), kept
+  ), stored)
 })
 
 test_that(".motet_restrict_summary() keeps the same processes as the draws", {
@@ -893,8 +901,12 @@ test_that("motet() keeps the diagnostics of the processes it drops", {
   expect_lt(length(kept), 3)
   per_parameter <- diagnostics(joint)$per_parameter
   expect_true(all(paste0("mu[MP", 1:3, "]") %in% per_parameter$parameter))
-  # R-hat is warned about only for the processes that are stored
+  # R-hat is warned about only for the processes that are stored, which the
+  # table marks
   expect_setequal(grep("^mu\\[", warn_on, value = TRUE),
+                  paste0("mu[MP", kept, "]"))
+  mu_rows <- startsWith(per_parameter$parameter, "mu[")
+  expect_setequal(per_parameter$parameter[mu_rows & per_parameter$stored],
                   paste0("mu[MP", kept, "]"))
 
   # Re-pruning a looser fit gives the diagnostics of a fit at the stricter
@@ -906,13 +918,26 @@ test_that("motet() keeps the diagnostics of the processes it drops", {
   # The two runs differ only in how long they took
   untimed <- function(joint) {
     parts <- as.list(diagnostics(joint))[
-      c("per_chain", "per_parameter", "lp_trace", "pruning")
+      c("per_chain", "per_parameter", "lp_trace", "pruning", "unpruned")
     ]
     parts$per_chain$seconds <- NULL
     parts
   }
   expect_equal(untimed(get_multimodal(repruned, "result", "motet")),
                untimed(joint))
+
+  # Restoring processes checks their R-hat, as a fit at that rule would
+  checked <- NULL
+  local_mocked_bindings(.warn_high_rhat = function(per_parameter, threshold) {
+    checked <<- per_parameter
+  })
+  back <- motet_reprune(strict, "motet", motet_pruning(0), verbose = FALSE)
+  restored <- paste0("mu[MP", setdiff(1:3, kept), "]")
+  expect_true(all(checked$stored[checked$parameter %in% restored]))
+  expect_identical(
+    diagnostics(get_multimodal(back, "result", "motet"))$per_parameter,
+    checked
+  )
 })
 
 test_that("motet() pools the chains that agree, without the offset", {
@@ -1228,17 +1253,23 @@ test_that("motet_reprune() keeps the names given to the signatures", {
   expect_identical(restored$signature[!restored$label %in% sbs$label],
                    setdiff(paste0("MP", 1:4), sbs$label))
 
-  # A name that is the label of a process the rule restores is refused
+  # A name that is the label of a process the rule adds to the modality is
+  # refused, before any warning from the rule is given
   taken <- setdiff(paste0("MP", 1:4), sbs$label)[1]
   clash <- name_signatures(tight, "motet",
                            c(taken, sbs$signature[-1]), modality = "SBS96")
-  expect_error(
+  real <- musicatk:::.motet_prune
+  local_mocked_bindings(.motet_prune = function(...) {
+    warning("a rescue")
+    real(...)
+  })
+  expect_no_warning(expect_error(
     motet_reprune(clash, "motet", motet_pruning(0), verbose = FALSE),
     paste0(
       "The signature '", taken, "' of modality 'SBS96' is named like the ",
-      "process ", taken, ", which this rule restores. Rename it with ",
-      "name_signatures() first."
+      "process ", taken, ", which this rule adds to that modality. Rename ",
+      "it with name_signatures() first."
     ),
     fixed = TRUE
-  )
+  ))
 })

@@ -205,8 +205,9 @@ from \code{\link{get_multimodal}}, holds:
   \item diagnostics per chain and per parameter, the log posterior trace of
   every chain, the pruning table and the summaries of every fitted
   process, pruned or not (\code{\link{diagnostics}}). The per-parameter
-  diagnostics cover every fitted process too, though R-hat is warned
-  about only for the stored ones;
+  diagnostics cover every fitted process too, with a column
+  \code{stored} marking the stored ones, which alone are warned about
+  and plotted;
   \item the settings and priors used (\code{\link{fit_settings}}).
 }
 \code{\link{plot_correlation}} and \code{\link{plot_diagnostics}} plot the

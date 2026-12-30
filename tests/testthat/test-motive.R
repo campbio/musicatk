@@ -580,6 +580,10 @@ test_that("the R-hat warnings can be limited to some parameters", {
   # The drifting parameter is left out of the warnings, not out of the table
   expect_no_warning(quiet <- diagnose(warn_on = "mu[A:Signature2]"))
   expect_true("mu[A:Signature1]" %in% quiet$per_parameter$parameter)
+  # and the table marks the parameters that were checked
+  expect_identical(quiet$per_parameter$stored,
+                   quiet$per_parameter$parameter == "mu[A:Signature2]")
+  expect_null(suppressWarnings(diagnose(warn_on = NULL))$per_parameter$stored)
   for (warn_on in list("mu[A:Signature1]", NULL)) {
     warnings <- testthat::capture_warnings(diagnose(warn_on = warn_on))
     expect_identical(warnings[1],

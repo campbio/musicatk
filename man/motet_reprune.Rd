@@ -71,9 +71,11 @@ changed in it afterwards with \code{signatures<-}, \code{exposures<-} or
 diagnostics per chain and per parameter are those of the fit. The
 per-parameter diagnostics cover every fitted process, so a restored
 process has its R-hat and effective sample sizes, and a dropped one keeps
-them. With \code{new_model_id = NULL} the model at \code{model_id} is
-replaced, draws and all, whatever \code{overwrite} says; pass a name to
-keep both and compare them.
+them; their column \code{stored} is updated, and R-hat is warned about
+for the stored processes, as a fit at the new rule would. With
+\code{new_model_id = NULL} the model at \code{model_id} is replaced,
+draws and all, whatever \code{overwrite} says; pass a name to keep both
+and compare them.
 }
 \examples{
 data(dbs_musica)
