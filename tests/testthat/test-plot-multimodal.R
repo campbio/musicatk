@@ -132,6 +132,68 @@ test_that("signatures are clustered within each modality", {
   expect_identical(nrow(p$data), 25L)
 })
 
+test_that("plot_correlation() can draw the half below the diagonal", {
+  data(musica)
+  m <- .toy_motive(musica)
+  p <- plot_correlation(m, "motive_toy", triangle = TRUE)
+  expect_s3_class(p, "ggplot")
+  # Each of the 10 pairs of 5 signatures once, without the diagonal
+  expect_identical(nrow(p$data), 10L)
+  expect_identical(nrow(unique(p$data[, c("row", "column")])), 10L)
+  expect_false(any(as.character(p$data$row) == as.character(p$data$column)))
+  # The half kept is the one below the diagonal, so the first signature is
+  # only ever a column and the last only ever a row
+  expect_false("SBS96:Signature1" %in% as.character(p$data$row))
+  expect_false("TOYA:Signature2" %in% as.character(p$data$column))
+  pair <- p$data$row == "TOYA:Signature1" &
+    p$data$column == "SBS96:Signature1"
+  expect_equal(p$data$value[pair], 0.6)
+  expect_true(p$data$credible[pair])
+  # The fill still spans the whole range, so colours keep their meaning
+  expect_identical(p$scales$get_scales("fill")$limits, c(-1, 1))
+
+  built <- ggplot2::ggplot_build(p)
+  # The blocks above the diagonal are empty but still drawn
+  expect_identical(nrow(built$layout$layout), 4L)
+  # The empty first row and last column leave the axes with their levels
+  expect_identical(built$layout$panel_scales_x[[2]]$get_labels(), "Signature1")
+  expect_setequal(built$layout$panel_scales_y[[1]]$get_labels(),
+                  c("Signature2", "Signature3"))
+})
+
+test_that("the half below the diagonal follows the clustered order", {
+  data(musica)
+  m <- .toy_motive(musica)
+  p <- plot_correlation(m, "motive_toy", cluster = TRUE, triangle = TRUE)
+  expect_identical(nrow(p$data), 10L)
+  # The row levels are the plotting order reversed, the first at the top
+  ordered <- rev(levels(p$data$row))
+  position <- stats::setNames(seq_along(ordered), ordered)
+  expect_true(all(position[as.character(p$data$row)] >
+                    position[as.character(p$data$column)]))
+})
+
+test_that("the half below the diagonal works with credible_only", {
+  data(musica)
+  m <- .toy_motive(musica)
+  p <- plot_correlation(m, "motive_toy", credible_only = TRUE,
+                        triangle = TRUE)
+  expect_identical(nrow(p$data), 10L)
+  # Only the one correlation whose interval excludes 0 keeps its colour
+  expect_equal(p$data$value[!is.na(p$data$value)], 0.6)
+  expect_identical(.layer_geoms(p), "GeomTile")
+  expect_no_error(ggplot2::ggplot_build(p))
+})
+
+test_that("plot_correlation() checks 'triangle'", {
+  data(musica)
+  m <- .toy_motive(musica)
+  expect_error(plot_correlation(m, "motive_toy", triangle = "lower"),
+               "'triangle' must be TRUE or FALSE")
+  expect_error(plot_correlation(m, "motive_toy", triangle = NA),
+               "'triangle' must be TRUE or FALSE")
+})
+
 test_that("plot_correlation() draws one block of processes", {
   data(musica)
   # MP1 to MP3 in SBS96 and TOYA; TOYB has no MP3
@@ -171,6 +233,20 @@ test_that("plot_correlation() draws one block of processes", {
   p <- plot_correlation(m, "motet_toy")
   built <- ggplot2::ggplot_build(p)
   expect_identical(built$layout$panel_scales_x[[1]]$get_labels(), processes)
+})
+
+test_that("a block of processes can be drawn below the diagonal", {
+  data(musica)
+  m <- .toy_motet(musica)
+  p <- plot_correlation(m, "motet_toy", triangle = TRUE)
+  expect_identical(nrow(p$data), 3L)
+  expect_setequal(paste(p$data$row, p$data$column),
+                  c("MP2 MP1", "MP3 MP1", "MP3 MP2"))
+  built <- ggplot2::ggplot_build(p)
+  expect_identical(built$layout$panel_scales_x[[1]]$get_labels(),
+                   c("MP1", "MP2"))
+  expect_setequal(built$layout$panel_scales_y[[1]]$get_labels(),
+                  c("MP2", "MP3"))
 })
 
 test_that("processes pruned to one modality each are still processes", {

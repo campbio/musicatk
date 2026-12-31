@@ -1,3 +1,6 @@
+# musicatk 2.7.47 (2026-12-31)
+* `plot_correlation()` gains `triangle`. With `triangle = TRUE` it draws only the half of the matrix below the diagonal: the other half repeats it, and the diagonal is 1 by construction, where it takes the strongest colour of the scale and pulls the eye away from the correlations that carry information. The fill keeps its limits of -1 to 1, so a colour means the same thing either way. The default is unchanged.
+
 # musicatk 2.7.46 (2026-12-30)
 * New article "Mutational processes shared by several modalities with MOTET" on the package website fits `motet()` to the SBS96, DBS78 and IND83 tables of the same 100 TCGA lung samples as the MOTIVE article, and shows how to read a process across the modalities: its signature in each, how its mutations divide between them, its activity, and its correlation with the other processes. It also covers pruning, including `motet_reprune()`. No existing results change.
 * The main vignette now describes `motive()` and `motet()` and links to their tutorials on the website. Its own examples still use NMF.
