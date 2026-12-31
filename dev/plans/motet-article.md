@@ -1,7 +1,7 @@
 # Spec: the MOTET pkgdown article
 
 - **Status:** design agreed with the maintainer on 2026-12-30; spec
-  awaiting review.
+  revised on review (the main vignette) and awaiting approval.
 - **Issue:** none for the article. The plotting function it stands in
   for is #329.
 - **ADRs:** none needed: no dependency, class or API change.
@@ -48,7 +48,8 @@ article, because the fit takes well over half an hour.
 
 ## Fit checkpoint
 
-The K = 10 fit is run first (in the scratchpad, with the article's code).
+The K = 10 fit is run first: a first knit of a `.Rmd.orig` holding the
+article's code with placeholder prose.
 Before writing the prose I check that it recovers the processes these
 samples were chosen for: smoking (SBS4 with DBS2 and/or ID3), mismatch
 repair (SBS15 or SBS26 with ID1/ID2) and UV (SBS7a/b with DBS1), each as
@@ -153,6 +154,38 @@ identification.
     directly. When to use which (`?motet`'s guidance).
 11. **Session information.**
 
+## The main vignette (`vignettes/musicatk.Rmd`)
+
+Added on review (maintainer, 2026-12-30). The vignette Bioconductor
+builds should point readers to both multimodal models. It keeps NMF for
+its own examples, since NMF runs in seconds and the Stan models take tens
+of minutes, so it gains no `motive()` or `motet()` code.
+
+A new subsection, "Joint analysis of several modalities", goes at the end
+of "Discovering Signatures and Exposures", after "Determining an
+appropriate k value" and before "Plotting". It says, in two short
+paragraphs plus links:
+
+- the methods above fit one modality, or tables combined into one, at a
+  time;
+- **MOTIVE** (`motive()`) gives each modality its own signatures and
+  estimates how their exposures are correlated across samples, so it
+  shows which SBS, DBS and indel signatures tend to occur together.
+  Linked as
+  `https://www.camplab.net/musicatk/articles/tutorial_motive.html`;
+- **MOTET** (`motet()`) finds processes shared by the modalities, each
+  with a signature in every modality, one activity per sample, and a
+  split of its mutations between the modalities; extra processes are
+  pruned. Linked as
+  `https://www.camplab.net/musicatk/articles/tutorial_motet.html`;
+- both are Bayesian models fitted with Stan, which take much longer than
+  NMF, so their tutorials are on the website rather than here.
+
+Absolute URLs, because on Bioconductor the vignette is not part of the
+pkgdown site. The MOTET link works once the site is next deployed (a
+person runs `make site-deploy`). The existing "# Vignettes" paragraph at
+the top already points to the website and is unchanged.
+
 ## Other changes
 
 - `_pkgdown.yml`: in the navbar's "Vignettes" menu after the MOTIVE
@@ -169,10 +202,14 @@ identification.
 ## Tests and checks
 
 - No package code changes, so no new tests and no results change.
-- The `.Rmd.orig` runs top to bottom in the scratchpad with `load_all()`
-  and an optimized Stan build (AGENTS.md), and is knitted there. The
-  `.Rmd` and figures are copied into the branch, and the text is checked
-  against the results and figures, by me and then by Antigravity.
+- The main vignette builds: `make check-full` rebuilds it.
+- The article is knitted with `make knit-article FILTER=tutorial_motet`,
+  which installs this checkout (optimized Stan build) into a temporary
+  library and writes the `.Rmd` and figures in place; a failing chunk
+  stops it. The text is then checked against the results and figures, by
+  me and then by Antigravity. Prose-only edits after review are made in
+  the `.Rmd.orig` and copied to the `.Rmd` by hand only where they touch
+  no code or inline R; otherwise the article is knitted again.
 - `make article FILTER=tutorial_motet` and `make site-check`.
   `make article` renders against the installed musicatk, which lacks
   `motet()`. The knitted `.Rmd` has no code to run, but if it fails,
