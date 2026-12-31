@@ -35,9 +35,29 @@ article, because the fit takes well over half an hour.
   section contrast MOTIVE's correlated per-modality signatures with
   MOTET's shared processes and link to the MOTIVE article. MOTIVE is not
   fitted again.
-- **`epsilon`: a table and a ggplot2 stacked bar chart**, drawn by a few
-  lines of visible code in the article until #329 adds a package function.
-  Only ggplot2 (already an import) and base R; no new packages.
+- **`epsilon`: a table and a ggplot2 bar chart**, drawn by a few lines of
+  visible code in the article until #329 adds a package function. Only
+  ggplot2 (already an import) and base R; no new packages. *Revised on
+  review (2026-12-31):* a stacked bar was drawn first, and every bar was
+  about 95% SBS96, so the DBS78 and IND83 slices could not be read and
+  the plot showed none of the comparison the text draws. The article now
+  draws one panel per modality with a free y axis and the credible
+  interval of each proportion.
+- **COSMIC catalogue for SBS96: `sample_type = "exome"`** (maintainer,
+  2026-12-31). These are whole-exome data, and COSMIC v3.6 does have
+  exome-normalized SBS catalogues for GRCh37 and GRCh38
+  (`cosmic_v3_6_sbs_sigs_grch38_exome`), so no older version is needed.
+  DBS78 and IND83 have exome catalogues in no version and stay
+  `"genome"`; `compare_cosmic_v3()` stops if they are asked for exome.
+  The hidden chunk that builds the process table uses the same
+  catalogues as the visible comparisons. The MOTIVE article still uses
+  `"genome"`; changing it is logged in `dev/agent-log.md`, not done here.
+- **How the processes are described** (maintainer, 2026-12-31). The flat
+  process is described as SBS5 and SBS40 activity, the background most
+  tumors carry, even though its closest single match is the mismatch
+  repair signature SBS26: flat signatures resemble one another, and this
+  process carries none of the ID1/ID2 slippage indels that defective
+  mismatch repair would produce.
 - **Review and language.** Antigravity (`agy-reviewer` in Herdr) checks
   the knitted article against its own results and figures, and smooths
   the wording. The prose follows the maintainer's style in
@@ -50,6 +70,17 @@ article, because the fit takes well over half an hour.
 
 The K = 10 fit is run first: a first knit of a `.Rmd.orig` holding the
 article's code with placeholder prose.
+
+*Resolved, 2026-12-31.* The K = 10 fit divided the smoking process in
+two: one process matching SBS4 (0.97) in SBS96 alone, and a second
+carrying DBS2 (0.99) and ID3 (0.98) whose SBS96 signature matched
+nothing well, the two correlated at 0.91. K = 10 with
+`chain_selection = "pool"` divided it in three. The maintainer chose the
+K = 6 fit, in which one process carries SBS4 (0.97), DBS2 (0.99) and
+ID3 (0.98) together. Pruning keeps all six processes there but stores
+only 11 of the 18 process-modality pairs, so the article shows pruning
+as the restriction of a process to the modalities it marks, plus a
+`motet_reprune()` example that drops whole processes.
 Before writing the prose I check that it recovers the processes these
 samples were chosen for: smoking (SBS4 with DBS2 and/or ID3), mismatch
 repair (SBS15 or SBS26 with ID1/ID2) and UV (SBS7a/b with DBS1), each as
