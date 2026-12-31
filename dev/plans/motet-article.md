@@ -1,0 +1,181 @@
+# Spec: the MOTET pkgdown article
+
+- **Status:** design agreed with the maintainer on 2026-12-30; spec
+  awaiting review.
+- **Issue:** none for the article. The plotting function it stands in
+  for is #329.
+- **ADRs:** none needed: no dependency, class or API change.
+- **Branch:** `feature/motet-article`, from `campbio/devel` at `c76bbf3`.
+- **Version:** 2.7.45 → 2.7.46. Devel only.
+
+Read `dev/plans/motive-article.md` first: this article copies its setup,
+data and conventions, and this spec only lists what differs. Read
+`dev/plans/motet.md` and `dev/plans/motet-pruning.md` for what `motet()`
+fits, stores and prunes.
+
+## Goal
+
+A pkgdown article that shows an R novice how to fit `motet()` jointly to
+the SBS96, DBS78 and IND83 tables of the same 100 TCGA lung tumours as
+the MOTIVE article, check the fit, see what pruning kept, and read each
+process across the three modalities: its signature in each, its split
+between them (`epsilon`), its activity, and its correlation with the
+others. Published on the GitHub Pages site only, as a precomputed
+article, because the fit takes well over half an hour.
+
+## Decisions (maintainer, 2026-12-30)
+
+- **`num_processes = 10`, with the default pruning rule.** The article
+  shows the intended workflow: ask for more processes than expected and
+  let pruning drop the rest. The pruning calibration fitted these samples
+  at K = 10 (with `chain_selection = "pool"`) and kept 8 processes,
+  stored 8 / 4 / 5 in SBS96 / DBS78 / IND83. The article uses the
+  default `chain_selection = "best"`, so its fit may differ.
+- **MOTIVE comparison: qualitative only.** The introduction and a closing
+  section contrast MOTIVE's correlated per-modality signatures with
+  MOTET's shared processes and link to the MOTIVE article. MOTIVE is not
+  fitted again.
+- **`epsilon`: a table and a ggplot2 stacked bar chart**, drawn by a few
+  lines of visible code in the article until #329 adds a package function.
+  Only ggplot2 (already an import) and base R; no new packages.
+- **Review and language.** Antigravity (`agy-reviewer` in Herdr) checks
+  the knitted article against its own results and figures, and smooths
+  the wording. The prose follows the maintainer's style in
+  `tutorial_tcga_cnsl.Rmd`, `vignettes/musicatk.Rmd` and the MOTIVE
+  article: plain declarative sentences, "the `x` function", "Note
+  that ...", parameters introduced by what they do. Every point Antigravity
+  flags is checked against the results before the text is changed.
+
+## Fit checkpoint
+
+The K = 10 fit is run first (in the scratchpad, with the article's code).
+Before writing the prose I check that it recovers the processes these
+samples were chosen for: smoking (SBS4 with DBS2 and/or ID3), mismatch
+repair (SBS15 or SBS26 with ID1/ID2) and UV (SBS7a/b with DBS1), each as
+**one** process, and that what it keeps beyond them is explicable (SBS2,
+a flat SBS40-like process). If it does, I write the article from it. If a
+real process is split into near-duplicates, an expected one is missing,
+or the chains disagree badly, I stop and bring the fit to the maintainer
+with a proposal (another K, or `min_samples = 2`) rather than change the
+design myself.
+
+## The article: precomputed, as the MOTIVE article
+
+- `vignettes/articles/tutorial_motet.Rmd.orig` → knitted
+  `tutorial_motet.Rmd` and `tutorial_motet-figures/`, both committed. The
+  header comment, setup chunk (with `fig.path = "tutorial_motet-figures/"`),
+  "Computed with ..." line, `sessionInfo()` in a `<details>` box, and the
+  `warning = TRUE` fit chunk are as in the MOTIVE article.
+- The GDC download is cached in `vignettes/articles/GDCdata/`
+  (gitignored), so knitting from `vignettes/articles/` reuses it.
+- Every visible chunk runs using only objects from earlier visible
+  chunks. Derivation and formatting live in `echo = FALSE` chunks.
+
+### Processes keep their `MP<k>` labels
+
+A MOTET process has one signature in each modality it is stored in, and
+`plot_correlation()` labels processes by `MP<k>`. Renaming each modality's
+signature with `name_signatures()` would give one process three names
+(SBS4, DBS2, ID3) and leave the correlation plot on `MP<k>`. So the
+article keeps the labels and prints a **process table** instead: one row
+per stored process, with its closest COSMIC v3.6 match and cosine in each
+modality it is stored in, its `epsilon` split and its `mu`. That table is
+the article's centrepiece, and the text names processes as "the smoking
+process (MP3)", with the label filled in by inline R, so a refit that
+numbers them differently still reads correctly.
+
+Hidden checks stop the knit if a refit no longer has one process each
+matching SBS4, SBS7a/b and SBS15 or SBS26 in SBS96, or if the process
+that the text pairs with DBS2, ID3, DBS1 or ID1/ID2 no longer holds it.
+Matches use the closest COSMIC signature by cosine, as in the MOTIVE
+article, and the text says a moderate cosine is a resemblance, not an
+identification.
+
+### Outline
+
+1. **Introduction.** One process can mark several modalities (tobacco:
+   SBS4, DBS2, ID3). MOTIVE fits a signature per modality and correlates
+   their exposures; MOTET instead fits processes shared by the
+   modalities, each with a signature in each, one activity per sample,
+   and a split of its mutations between modalities. Cite Sun et al.
+   (bioRxiv, doi 10.64898/2026.11.12.765471). Link the console tutorial
+   and the MOTIVE article.
+2. **Importing mutational data, and count tables.** The MOTIVE article's
+   code unchanged (download, read the 100 barcodes, `musica`, the three
+   tables), with one sentence saying these are the same samples.
+3. **Fitting the model.** `motet(musica, modality = c("SBS96", "DBS78",
+   "IND83"), num_processes = 10, cores = 1)`. Explain: one number of
+   processes for all modalities; set it somewhat above the number
+   expected, because pruning drops what isn't needed but a far larger
+   number splits real processes; the offset default (activities relative
+   to each sample's number of mutations); `cores`; run time; the model ID,
+   looked up with `model_ids()`.
+4. **Assessing convergence.** `plot_diagnostics()` with `"chains"`,
+   `"trace"` and `"parameters"`, with R-hat and ESS defined briefly as in
+   the MOTIVE article (readers may not have read it).
+5. **Pruning.** The message `motet()` printed; `diagnostics(joint)$pruning`
+   (visible, a few columns) to show which processes were dropped and which
+   were kept only in some modalities, and what `mean_share` and
+   `peak_share` mean. A short `motet_reprune()` example stored under a new
+   ID (for example `motet_pruning(min_samples = 2)`, or whichever rule
+   changes something on this fit) to show that thresholds can be tried
+   without refitting.
+6. **Signatures of each process.** `plot_signatures()` for each modality;
+   `compare_cosmic_v3()` for each, with `cosmic_version = "3.6"`; then the
+   process table.
+7. **How each process divides between modalities.** `epsilon` from
+   `other_parameters()` with its credible interval, printed rounded, and a
+   stacked bar chart:
+   ```r
+   epsilon <- other_parameters(joint)$epsilon
+   split <- as.data.frame(as.table(epsilon))
+   colnames(split) <- c("process", "modality", "share")
+   ggplot2::ggplot(split, ggplot2::aes(process, share, fill = modality)) +
+     ggplot2::geom_col()
+   ```
+   (final form chosen when writing; `ggplot2::` or `library(ggplot2)`).
+   One sentence says #329 will add a function for this. Reading: SBS96
+   dominates every process in exomes, so the informative part is how
+   much more of a process falls in DBS78 or IND83 than the cohort
+   average (for example mismatch repair in IND83, UV in DBS78).
+8. **Activities and exposures.** `plot_exposures()` for each modality.
+   `mu` with its interval: with the offset, a process's average share of a
+   sample's mutations, adding up to about 1.
+9. **Correlations between processes.** `plot_correlation()`, one block of
+   processes. The offset caveat from `?motet`: these are correlations of
+   log shares, pulled towards negative values, so a negative one is not
+   by itself evidence that two processes exclude each other. The strongest
+   positive pairs with intervals, quoted through inline R, only where
+   their interval excludes zero.
+10. **MOTET and MOTIVE.** Qualitative: MOTIVE found the smoking, mismatch
+    repair and UV signatures of different modalities through their
+    correlation; MOTET puts each in one process and estimates the split
+    directly. When to use which (`?motet`'s guidance).
+11. **Session information.**
+
+## Other changes
+
+- `_pkgdown.yml`: in the navbar's "Vignettes" menu after the MOTIVE
+  article, as "Shared processes with MOTET".
+- `NEWS.md`: a 2.7.46 entry. `DESCRIPTION`: 2.7.46.
+- `AGENTS.md` Layout and `dev/RELEASE.md`: name `tutorial_motet` beside
+  `tutorial_motive` as a precomputed article.
+- `inst/script/tcga_lung_100.R`: its header comment says the MOTET
+  article also uses these samples. Comment only; the script and its
+  recorded output are not rerun.
+- `vignettes/articles` is already in `.Rbuildignore`, so nothing new
+  ships in the tarball.
+
+## Tests and checks
+
+- No package code changes, so no new tests and no results change.
+- The `.Rmd.orig` runs top to bottom in the scratchpad with `load_all()`
+  and an optimized Stan build (AGENTS.md), and is knitted there. The
+  `.Rmd` and figures are copied into the branch, and the text is checked
+  against the results and figures, by me and then by Antigravity.
+- `make article FILTER=tutorial_motet` and `make site-check`.
+  `make article` renders against the installed musicatk, which lacks
+  `motet()`. The knitted `.Rmd` has no code to run, but if it fails,
+  report it rather than work around it.
+- `make lint` is not needed (no R files change). Before the PR:
+  `make check-full` and `make bioccheck`, as the version changes.
