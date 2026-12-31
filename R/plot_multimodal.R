@@ -195,7 +195,10 @@ NULL
 #' of the fill stay \code{c(-1, 1)} either way, so a colour means the same
 #' thing in both. In the layout with one block per pair of modalities, the
 #' blocks above the diagonal are empty but still drawn, which keeps the
-#' modality labels lined up with their rows and columns.
+#' modality labels lined up with their rows and columns; a modality with a
+#' single signature is the exception, as it leaves a whole row or column of
+#' blocks empty and that row or column is dropped. At least two signatures
+#' have to be plotted, since one leaves nothing below the diagonal.
 #' @param musica A \code{\linkS4class{musica}} object containing a
 #' multimodal model.
 #' @param model_id The ID of the multimodal model.
@@ -216,7 +219,8 @@ NULL
 #' marked with a dot.
 #' @param triangle If \code{TRUE}, only the correlations below the diagonal
 #' are drawn, so that each pair is shown once and the diagonal is left out.
-#' Default \code{FALSE}, the whole matrix.
+#' Needs at least two signatures to be plotted. Default \code{FALSE}, the
+#' whole matrix.
 #' @param text_size Size of the text. Default \code{10}.
 #' @return A ggplot object.
 #' @seealso \code{\link{motive}}, \code{\link{motet}},
@@ -270,6 +274,12 @@ plot_correlation <- function(musica, model_id, result_name = "result",
   labels <- .labels_by_modality(map, rownames(correlation), modality)
   if (cluster) {
     labels <- .cluster_within_modality(correlation, labels)
+  }
+  if (triangle && length(unlist(labels, use.names = FALSE)) < 2) {
+    stop(
+      "'triangle = TRUE' needs at least two signatures to draw, and model '",
+      model_id, "' has one to plot."
+    )
   }
   data <- .correlation_long(correlation, intervals, map, labels)
   if (triangle) {

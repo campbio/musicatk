@@ -42,7 +42,8 @@ marked with a dot.}
 
 \item{triangle}{If \code{TRUE}, only the correlations below the diagonal
 are drawn, so that each pair is shown once and the diagonal is left out.
-Default \code{FALSE}, the whole matrix.}
+Needs at least two signatures to be plotted. Default \code{FALSE}, the
+whole matrix.}
 
 \item{text_size}{Size of the text. Default \code{10}.}
 }
@@ -82,7 +83,10 @@ construction, where it takes the strongest colour of the scale. The limits
 of the fill stay \code{c(-1, 1)} either way, so a colour means the same
 thing in both. In the layout with one block per pair of modalities, the
 blocks above the diagonal are empty but still drawn, which keeps the
-modality labels lined up with their rows and columns.
+modality labels lined up with their rows and columns; a modality with a
+single signature is the exception, as it leaves a whole row or column of
+blocks empty and that row or column is dropped. At least two signatures
+have to be plotted, since one leaves nothing below the diagonal.
 }
 \examples{
 \donttest{

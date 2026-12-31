@@ -194,6 +194,31 @@ test_that("plot_correlation() checks 'triangle'", {
                "'triangle' must be TRUE or FALSE")
 })
 
+test_that("the half below the diagonal needs two signatures", {
+  data(musica)
+  # One signature leaves nothing below the diagonal, where the whole matrix
+  # is still its diagonal cell
+  one <- .toy_motive_counts(musica, sbs = 1, toya = 0, model_id = "one")
+  expect_no_error(ggplot2::ggplot_build(plot_correlation(one, "one")))
+  expect_error(plot_correlation(one, "one", triangle = TRUE),
+               "needs at least two signatures")
+  # What counts is the signatures plotted, not the model's
+  m <- .toy_motive_counts(musica, sbs = 3, toya = 1, model_id = "three_one")
+  expect_error(
+    plot_correlation(m, "three_one", modality = "TOYA", triangle = TRUE),
+    "needs at least two signatures"
+  )
+  # A modality with a single signature is never a column, so its column of
+  # blocks is empty and is dropped, unlike the empty blocks of a modality
+  # with several
+  p <- plot_correlation(m, "three_one", triangle = TRUE)
+  expect_identical(nrow(p$data), 6L)
+  built <- ggplot2::ggplot_build(p)
+  expect_identical(nrow(built$layout$layout), 2L)
+  expect_identical(as.character(built$layout$layout$column_modality),
+                   c("SBS96", "SBS96"))
+})
+
 test_that("plot_correlation() draws one block of processes", {
   data(musica)
   # MP1 to MP3 in SBS96 and TOYA; TOYB has no MP3
