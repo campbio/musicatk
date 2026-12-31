@@ -16,6 +16,9 @@ knitr::opts_chunk$set(
   fig.path = "tutorial_motet-figures/",
   dev = "png",
   dpi = 96,
+  # Twice the pixel density, at the same displayed size, so that the dense
+  # panels stay sharp on a high-resolution screen
+  fig.retina = 2,
   fig.align = "center",
   # No captions: each figure has alt text (fig.alt) instead, and without
   # an empty caption knitr writes "plot of chunk <label>" under it
@@ -641,11 +644,13 @@ now it can be drawn directly with `r BiocStyle::CRANpkg("ggplot2")`:
 library(ggplot2)
 
 # Convert the proportions and their credible intervals into one row per
-# process and modality
+# process and modality. Modality is a factor so that the panels follow the
+# order of the modalities in the model instead of the alphabet.
 interval <- credible_intervals(joint)$epsilon
 split <- data.frame(
   Process = rownames(epsilon)[row(epsilon)],
-  Modality = colnames(epsilon)[col(epsilon)],
+  Modality = factor(colnames(epsilon)[col(epsilon)],
+                    levels = colnames(epsilon)),
   Proportion = as.vector(epsilon),
   Lower = as.vector(interval$lower),
   Upper = as.vector(interval$upper)
@@ -718,10 +723,12 @@ The correlations between the log activities of every pair of processes
 are estimated by the model and can be displayed with the
 `plot_correlation` function. Because a MOTET process spans the
 modalities, the result is a single matrix of processes instead of one
-block for each pair of modalities:
+block for each pair of modalities. The matrix is symmetric, and its
+diagonal is one by construction, so `triangle = TRUE` draws only the half
+below the diagonal:
 
 ```{r correlation, fig.alt = "Correlation between the activities of every pair of processes"}
-plot_correlation(musica, model)
+plot_correlation(musica, model, triangle = TRUE)
 ```
 
 Red indicates that samples with a high activity of one process tend to
@@ -732,7 +739,7 @@ correlations that are not supported can be shown in grey by setting
 `credible_only = TRUE`:
 
 ```{r correlation_credible, fig.alt = "Only the correlations whose credible interval excludes zero"}
-plot_correlation(musica, model, credible_only = TRUE)
+plot_correlation(musica, model, credible_only = TRUE, triangle = TRUE)
 ```
 
 Note that these correlations must be interpreted in light of the offset.
