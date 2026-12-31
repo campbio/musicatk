@@ -1021,6 +1021,7 @@ mean over samples with mutations in the modality changes any decision
 Found while writing `vignettes/articles/tutorial_motet.Rmd.orig` and
 reviewing it with Antigravity. Neither is fixed on
 `feature/motet-article`, because both change the MOTIVE article.
+**Both are now GitHub issues: #330 and #331.**
 
 ### 1. The MOTIVE article compares exome data to the genome catalogue
 
@@ -1041,6 +1042,8 @@ no default and must be given. If exome is usually right for exome data,
 the function could default to the recorded sample type or at least say
 so in the help page.
 
+**Filed as #330** (2026-12-31), with the question about the default.
+
 ### 2. `plot_diagnostics(type = "trace")` shows no warmup, but the MOTIVE article says it does
 
 The MOTIVE article says "the initial rise in the trace is the warmup
@@ -1049,3 +1052,5 @@ the first kept iteration. The MOTET article was reworded (it now says
 the warmup can be added with `warmup = TRUE`); the same sentence is
 still in `tutorial_motive.Rmd.orig`. Prose only, so it needs no refit,
 but it does need a re-knit or a matching edit in both files.
+
+**Filed as #331** (2026-12-31).
