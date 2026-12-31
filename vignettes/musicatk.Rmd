@@ -251,6 +251,31 @@ k_comparison <- compare_k_vals(musica, "SBS96",
 )
 ```
 
+## Joint analysis of several modalities
+The methods above discover signatures in one modality at a time, or in
+tables that have been combined into one. A single mutational process can
+produce more than one type of mutation, however. Tobacco smoke, for example,
+produces single base substitutions (SBS4), double base substitutions (DBS2),
+and small insertions and deletions (ID3). musicatk includes two Bayesian
+models that analyze the SBS, DBS and indel modalities jointly:
+
+* **MOTIVE** (`motive()`) estimates a separate set of signatures for each
+modality, as in the standard workflow, but also estimates the correlation
+between the exposures of every pair of signatures across the samples. This
+can be used to identify signatures in different modalities that tend to occur
+together and are therefore likely to be produced by the same process. See the
+[MOTIVE tutorial](https://www.camplab.net/musicatk/articles/tutorial_motive.html).
+* **MOTET** (`motet()`) estimates mutational processes that are shared by
+the modalities. Each process has a signature in every modality, a single
+activity in each sample, and an estimate of how its mutations are divided
+between the modalities. More processes can be requested than are expected,
+as the ones that are not needed are pruned after the model is fit. See the
+[MOTET tutorial](https://www.camplab.net/musicatk/articles/tutorial_motet.html).
+
+Both models are fit with Stan and take considerably longer than NMF, so they
+are demonstrated in the tutorials on the website rather than in this
+vignette.
+
 # Plotting
 
 ## Signatures
