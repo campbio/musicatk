@@ -1015,3 +1015,37 @@ as a sample with data, to the mean share in a modality it has no data
 for. Common in sparse modalities on exomes. Worth measuring whether the
 mean over samples with mutations in the modality changes any decision
 (the spec found burden weighting changed one decision in four fits).
+
+## 2026-12-31 — Two questions raised by the MOTET article (2.7.46)
+
+Found while writing `vignettes/articles/tutorial_motet.Rmd.orig` and
+reviewing it with Antigravity. Neither is fixed on
+`feature/motet-article`, because both change the MOTIVE article.
+
+### 1. The MOTIVE article compares exome data to the genome catalogue
+
+`tutorial_motive.Rmd.orig` calls `compare_cosmic_v3(musica, model,
+"genome", ...)` on TCGA whole-exome (WXS) data, while
+`vignettes/musicatk.Rmd` tells users to pass `"exome"` for WXS. COSMIC
+v3.6 has exome-normalized SBS catalogues for both builds
+(`cosmic_v3_6_sbs_sigs_grch37_exome`,
+`cosmic_v3_6_sbs_sigs_grch38_exome`), so the maintainer's preference is
+`"exome"` for SBS96 where it exists. The MOTET article was written that
+way (2026-12-31); the MOTIVE article still uses `"genome"`, so the two
+articles now differ. Changing MOTIVE means re-knitting it (a download
+and a Stan fit) and checking whether any of its signature names move,
+since the named signatures come from the matches.
+
+A related question for `compare_cosmic_v3()` itself: `sample_type` has
+no default and must be given. If exome is usually right for exome data,
+the function could default to the recorded sample type or at least say
+so in the help page.
+
+### 2. `plot_diagnostics(type = "trace")` shows no warmup, but the MOTIVE article says it does
+
+The MOTIVE article says "the initial rise in the trace is the warmup
+period", while `warmup = FALSE` is the default and the figure starts at
+the first kept iteration. The MOTET article was reworded (it now says
+the warmup can be added with `warmup = TRUE`); the same sentence is
+still in `tutorial_motive.Rmd.orig`. Prose only, so it needs no refit,
+but it does need a re-knit or a matching edit in both files.
