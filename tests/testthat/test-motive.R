@@ -563,6 +563,34 @@ test_that("high R-hat in the kept draws names the core parameters", {
   ))
 })
 
+test_that("the R-hat warnings can be limited to some parameters", {
+  chain <- .drifting_chain("mu")
+  per_chain <- musicatk:::.nuts_per_chain(1L, 1, list(chain), seconds = 1,
+    sampler = list(cbind(divergent__ = 0, treedepth__ = 3)),
+    max_treedepth = 10, rhat_quantile = 0.99
+  )
+  control <- list(rhat_threshold = 1.05, pool_threshold = 0.9)
+  selected <- musicatk:::.select_chains(list(chain), per_chain, "nuts",
+                                        "best", control,
+                                        musicatk:::.motive_matcher)
+  diagnose <- function(warn_on) {
+    musicatk:::.multimodal_diagnostics(selected, "nuts", control,
+                                       warn_on = warn_on)
+  }
+  # The drifting parameter is left out of the warnings, not out of the table
+  expect_no_warning(quiet <- diagnose(warn_on = "mu[A:Signature2]"))
+  expect_true("mu[A:Signature1]" %in% quiet$per_parameter$parameter)
+  # and the table marks the parameters that were checked
+  expect_identical(quiet$per_parameter$stored,
+                   quiet$per_parameter$parameter == "mu[A:Signature2]")
+  expect_null(suppressWarnings(diagnose(warn_on = NULL))$per_parameter$stored)
+  for (warn_on in list("mu[A:Signature1]", NULL)) {
+    warnings <- testthat::capture_warnings(diagnose(warn_on = warn_on))
+    expect_identical(warnings[1],
+                     "1 parameters have R-hat above 1.05 in the kept draws.")
+  }
+})
+
 test_that(".select_chains() pools only the chains that agree", {
   other <- cbind(c(0.1, 0.7, 0.1, 0.1), c(0.1, 0.1, 0.7, 0.1))
   chains <- list(

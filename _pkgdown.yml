@@ -132,6 +132,7 @@ reference:
   - '`motet`'
   - '`motet_priors`'
   - '`motet_pruning`'
+  - '`motet_reprune`'
   - '`plot_correlation`'
   - '`plot_diagnostics`'
 - title: Visualization

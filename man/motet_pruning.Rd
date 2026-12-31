@@ -5,26 +5,38 @@
 \title{Set the rule that drops unused processes from a MOTET model}
 \usage{
 motet_pruning(
-  min_contribution = 0.001,
-  peak_contribution = 0.1,
-  min_count = 10
+  min_contribution = 0.05,
+  peak_contribution = 0.3,
+  min_count = 10,
+  min_samples = 1
 )
 }
 \arguments{
 \item{min_contribution}{Smallest mean share: one number between 0 and 1.
-Default \code{0.001}.}
+Default \code{0.05}.}
 
 \item{peak_contribution}{Smallest share in a single sample: one number
-between 0 and 1. Default \code{0.1}.}
+between 0 and 1. Default \code{0.3}.}
 
 \item{min_count}{Smallest number of mutations (exposure) of a process in a
 sample for its share there to count towards \code{peak_contribution}: one
 number that is not negative. Default \code{10}.}
+
+\item{min_samples}{Number of samples in which a process must reach
+\code{peak_contribution} to be kept on its peak alone: one whole number
+of at least 1. Default \code{1}, which keeps a process confined to a
+single sample, if it has at least \code{min_count} mutations there. With
+2 or more, such a process is kept only when another
+sample supports it. The trade was measured on two 15-process fits of
+about 100 TCGA lung exomes each: \code{min_samples = 1} let one flat
+single-sample fragment through in each fit, and \code{min_samples = 2}
+dropped both, but also dropped one cohort's genuine single-sample
+process.}
 }
 \value{
 A list with the entries \code{min_contribution},
-\code{peak_contribution} and \code{min_count}, to pass to
-\code{\link{motet}}.
+\code{peak_contribution}, \code{min_count} and \code{min_samples}, to
+pass to \code{\link{motet}}.
 }
 \description{
 Creates the thresholds that \code{\link{motet}} uses to decide which
@@ -40,23 +52,55 @@ kept in the modality when either
 \itemize{
   \item its mean share over all samples is at least
   \code{min_contribution}, so it is present broadly; or
-  \item its share is at least \code{peak_contribution} in one or more
-  samples where it has at least \code{min_count} mutations, so it matters
-  to a few samples.
+  \item its share is at least \code{peak_contribution} in at least
+  \code{min_samples} samples where it has at least \code{min_count}
+  mutations, so it matters to a few samples.
 }
 A process that is kept in no modality is dropped from the model. If no
 process passes in a modality, the one with the largest mean share is kept
 there, with a warning.
+
+\strong{The thresholds are shares of a modality's own mutations}, not of
+a sample's total burden, so a process is judged against the modality it
+belongs to and the defaults need not change between exome and genome
+data. This is deliberate: about 95% of an exome sample's mutations are
+SBS96, so a share of its total would be a share of its SBS96, and a
+process that carries most of the DBS78 mutations of a cohort would reach
+only about 0.02 of it.
+
+\strong{What the defaults are worth.} They were calibrated on two
+cohorts of about 100 TCGA lung exomes, fitted at 6, 10 and 15 processes.
+They are a starting point, not settled numbers: a process's mean share
+moves with the composition of the cohort and with its range of mutation
+burdens (across burden quartiles of one cohort a mismatch-repair process
+went from 0.24 to 0.03, a factor of 7.5). A process's mean share in a
+modality averages about 1/\code{num_processes}, so above roughly 20
+processes a fixed \code{min_contribution} of 0.05 is hard to pass and
+pruning is driven by the peak half of the rule. Read
+\code{\link{diagnostics}()$pruning} to see where each process fell, and
+use \code{\link{motet_reprune}} to try other thresholds without
+refitting.
+
+\code{min_count} is a floor in mutations on the peak half only. It is
+poorly calibrated for sparse modalities: when the median sample has a
+handful of DBS78 or IND83 mutations in total, no single process reaches
+10 of them and the rule falls back on its mean half. A process confined
+to a few samples of such a modality then is kept only if its mean share
+is high enough, whatever \code{min_samples} says. Lower \code{min_count}
+when judging such a modality on its peaks matters.
 }
 \examples{
 # The default thresholds
 motet_pruning()
-# Keep only processes with at least 1\% of the mutations on average, or 20\%
-# in some sample
-motet_pruning(min_contribution = 0.01, peak_contribution = 0.2)
+# Keep only processes with at least 10\% of the mutations on average, or
+# half of them in some sample
+motet_pruning(min_contribution = 0.1, peak_contribution = 0.5)
+# Ask for two samples before a process is kept on its peak alone
+motet_pruning(min_samples = 2)
 # Keep every process
 motet_pruning(min_contribution = 0)
 }
 \seealso{
-\code{\link{motet}}, \code{\link{motet_priors}}
+\code{\link{motet}}, \code{\link{motet_reprune}},
+\code{\link{motet_priors}}
 }

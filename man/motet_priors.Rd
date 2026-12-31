@@ -55,8 +55,11 @@ MOTET's priors are:
   \item the mean activity \code{mu} of each process follows an
   inverse-Gamma distribution (shape, scale);
   \item the coefficient of variation \code{sigma} of each process's
-  activities follows a Gamma distribution (shape, rate). Together with
-  \code{mu} it shrinks processes that the data don't support towards zero;
+  activities follows a Gamma distribution (shape, rate). Neither prior
+  shrinks a process that the data don't support to zero: the
+  inverse-Gamma prior on \code{mu} has almost no weight near zero, so such
+  a process keeps a small mean activity, and it is pruning
+  (\code{\link{motet_pruning}}) that leaves it out of the stored model;
   \item the correlation of the log activities of all processes follows an
   LKJ distribution with shape \code{lkj};
   \item the split of each process between the modalities, \code{epsilon},

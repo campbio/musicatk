@@ -61,7 +61,10 @@ Each \code{type} draws one plot from
   sample sizes of the kept draws, as a boxplot for each group of
   parameters (signatures, exposures or activities, \code{mu},
   \code{sigma}, correlation and, for \code{\link{motet}},
-  \code{epsilon}). Needs a NUTS fit.
+  \code{epsilon}). Needs a NUTS fit. For \code{\link{motet}}, only the
+  processes the model stores are shown, as are warned about; the
+  diagnostics of the processes it pruned stay in
+  \code{diagnostics()$per_parameter}.
 }
 }
 \examples{

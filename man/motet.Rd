@@ -135,18 +135,29 @@ itself evidence that two processes exclude each other. Without the offset,
 differences between samples in their total number of mutations push all
 correlations up instead.
 
-\strong{Number of processes and pruning.} \code{num_processes} can be set
-higher than the number of processes expected, as the model shrinks those
-the data don't support. After the fit, each process is kept only in the
-modalities it contributes to, and processes that contribute to none are
-dropped from the model, with a message. The rule is described and set in
-\code{\link{motet_pruning}}. The processes that are left are named
-\code{MP1}, \code{MP2}, ... in the order they were fitted. The table
-\code{diagnostics()$pruning} has a row for each fitted process and
-modality, with its share of the mutations and whether it was kept;
-its column \code{process} is the number of the process in the fit and
-\code{label} its name in the stored model. The mutations of pruned
-processes aren't given to the others.
+\strong{Number of processes and pruning.} \code{num_processes} can be
+set somewhat higher than the number of processes expected: the model
+doesn't shrink the extra ones to zero, but pruning drops those that carry
+little of any modality. It should still be chosen with
+care rather than set as high as possible: a model with far more
+processes than the data hold splits real processes into near-duplicates
+instead of leaving the extra ones empty, and pruning narrows that
+problem without curing it. After the fit, each process is kept only in
+the modalities it contributes to, and processes that contribute to none
+are dropped from the model, with a message. The rule is described and
+set in \code{\link{motet_pruning}}.
+
+A process keeps the number it was fitted at, so the processes of a model
+that dropped some have gaps in their names, such as \code{MP1},
+\code{MP3}, \code{MP4}. The table \code{diagnostics()$pruning} has a
+row for each fitted process and modality, with its share of the
+mutations and whether it was kept; its column \code{process} is the
+number of the process in the fit and \code{label} its name. The
+mutations of pruned processes aren't given to the others. What was
+dropped is not lost: \code{diagnostics()$unpruned} holds the posterior
+means and credible intervals of every fitted process, and
+\code{\link{motet_reprune}} applies other thresholds to the stored
+model in seconds, without fitting it again.
 
 \strong{Algorithms.} \code{"nuts"} samples the posterior with Stan's
 No-U-Turn sampler; each chain gives \code{iter_sampling} draws after
@@ -192,7 +203,11 @@ from \code{\link{get_multimodal}}, holds:
   \code{\link{sample_parameters}};
   \item credible intervals (\code{\link{credible_intervals}});
   \item diagnostics per chain and per parameter, the log posterior trace of
-  every chain, and the pruning table (\code{\link{diagnostics}});
+  every chain, the pruning table and the summaries of every fitted
+  process, pruned or not (\code{\link{diagnostics}}). The per-parameter
+  diagnostics cover every fitted process too, with a column
+  \code{stored} marking the stored ones, which alone are warned about
+  and plotted;
   \item the settings and priors used (\code{\link{fit_settings}}).
 }
 \code{\link{plot_correlation}} and \code{\link{plot_diagnostics}} plot the
@@ -207,11 +222,12 @@ process is pruned.
 \examples{
 data(dbs_musica)
 # Fit two processes to the SBS96 and DBS78 tables with a short
-# variational run
+# variational run. On so few samples the default rule may drop one of
+# the two processes, so keep both for the example.
 dbs_musica <- motet(dbs_musica,
   modality = c("SBS96", "DBS78"), num_processes = 2, algorithm = "advi",
   chains = 1, iter_sampling = 100, control = list(advi_iter = 2000),
-  verbose = FALSE
+  pruning = motet_pruning(min_contribution = 0), verbose = FALSE
 )
 # The joint model
 joint <- get_multimodal(dbs_musica, "result", "motet_2")
@@ -231,6 +247,6 @@ structure using multilocus genotype data. \emph{Genetics} 155, 945-959.
 }
 \seealso{
 \code{\link{motet_priors}}, \code{\link{motet_pruning}},
-\code{\link{motive}}, \code{\link{get_multimodal}},
-\code{\link{plot_correlation}}
+\code{\link{motet_reprune}}, \code{\link{motive}},
+\code{\link{get_multimodal}}, \code{\link{plot_correlation}}
 }

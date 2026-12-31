@@ -489,7 +489,10 @@ plot_correlation <- function(musica, model_id, result_name = "result",
 #'   sample sizes of the kept draws, as a boxplot for each group of
 #'   parameters (signatures, exposures or activities, \code{mu},
 #'   \code{sigma}, correlation and, for \code{\link{motet}},
-#'   \code{epsilon}). Needs a NUTS fit.
+#'   \code{epsilon}). Needs a NUTS fit. For \code{\link{motet}}, only the
+#'   processes the model stores are shown, as are warned about; the
+#'   diagnostics of the processes it pruned stay in
+#'   \code{diagnostics()$per_parameter}.
 #' }
 #' @param musica A \code{\linkS4class{musica}} object containing a
 #' multimodal model.
@@ -556,8 +559,12 @@ plot_diagnostics <- function(musica, model_id, result_name = "result",
         "motive() and motet() compute them for NUTS fits only."
       )
     }
-    p <- .plot_parameter_diagnostics(diagnostics$per_parameter, threshold,
-                                     model_id)
+    per_parameter <- diagnostics$per_parameter
+    # A motet() model's table also covers the processes it pruned
+    if (!is.null(per_parameter$stored)) {
+      per_parameter <- per_parameter[per_parameter$stored, ]
+    }
+    p <- .plot_parameter_diagnostics(per_parameter, threshold, model_id)
   }
   p <- .gg_default_theme(p, text_size)
   if (type == "parameters") {
