@@ -1,3 +1,7 @@
+# musicatk 2.7.46 (2026-12-30)
+* New article "Mutational processes shared by several modalities with MOTET" on the package website fits `motet()` to the SBS96, DBS78 and IND83 tables of the same 100 TCGA lung samples as the MOTIVE article, and shows how to read a process across the modalities: its signature in each, how its mutations divide between them, its activity, and its correlation with the other processes. It also covers pruning, including `motet_reprune()`. No existing results change.
+* The main vignette now describes `motive()` and `motet()` and links to their tutorials on the website. Its own examples still use NMF.
+
 # musicatk 2.7.45 (2026-12-30)
 * `motet()` now drops the processes that account for little of any modality, which its previous thresholds did not: on a 15-process fit of 100 TCGA lung samples it kept all 15, while the new defaults keep 10 and recover every process of a 6-process fit of the same data. **A fit repeated with the same seed will store fewer processes**, and each modality now stores only the processes that mark it; models already stored are not altered. `motet_pruning(min_contribution = 0.001, peak_contribution = 0.1)` restores the old pruning decisions exactly, though the processes keep their fitted numbers (below).
   * `motet_pruning()` gains `min_samples`, the number of samples in which a process must reach `peak_contribution` to be kept on its peak alone. It defaults to 1, as before, so a process confined to one sample is still kept. Its other defaults change from 0.001 and 0.1 to 0.05 and 0.3.
