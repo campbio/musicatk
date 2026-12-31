@@ -32,8 +32,9 @@ The Bioconductor build system performs the `y` bumps at release time. You bump
       carries them to the release site. Install this checkout, then knit
       each `vignettes/articles/<name>.Rmd.orig` with the command in its
       header, look over the results and figures, and commit the `.Rmd` and
-      its `-figures/` folder. `tutorial_motive` is one of these; its knit
-      downloads TCGA data and fits a Stan model, so it takes a while.
+      its `-figures/` folder. `tutorial_motive` and `tutorial_motet` are two
+      of these; each knit downloads TCGA data and fits a Stan model, so it
+      takes a while.
 - [ ] `/security-review` run on the release branch.
 - [ ] Tarball size checked: `make bioccheck` prints it. BiocCheck requires
       **under 10 MB**, with **no single file over 5 MB**; musicatk has

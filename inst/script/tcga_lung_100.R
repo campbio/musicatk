@@ -1,10 +1,10 @@
 # Choose the 100 TCGA lung samples in inst/extdata/tcga_lung_100.txt, and
 # run a test fit on them.
 #
-# These samples are used by the MOTIVE article
-# (vignettes/articles/tutorial_motive.Rmd.orig), which fits the SBS96,
-# DBS78 and IND83 tables of all 100 of them jointly, and they are meant to
-# serve other multimodal models as well. The
+# These samples are used by the MOTIVE and MOTET articles
+# (vignettes/articles/tutorial_motive.Rmd.orig and tutorial_motet.Rmd.orig),
+# which fit the SBS96, DBS78 and IND83 tables of all 100 of them jointly,
+# and they are meant to serve other multimodal models as well. The
 # samples are curated so that several mutational processes are clearly
 # present and each one marks more than one modality:
 #
