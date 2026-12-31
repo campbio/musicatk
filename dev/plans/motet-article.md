@@ -247,3 +247,33 @@ the top already points to the website and is unchanged.
   report it rather than work around it.
 - `make lint` is not needed (no R files change). Before the PR:
   `make check-full` and `make bioccheck`, as the version changes.
+
+## After the maintainer's review of the rendered article (2026-12-31)
+
+Four follow-ups came out of the review, filed as issues #333 (the DBS78
+and IND83 signature plot labels don't fit their boxes), #334 (draw half
+the correlation heatmap, without the diagonal), #335 (the articles'
+figures are rendered at dpi 96 and look soft) and the earlier #329 (a
+plotting function for `epsilon`). The maintainer chose to land #334
+first and then knit the article once, rather than knit it twice, so this
+plan grew a package change and a second knit, both in this branch and at
+version 2.7.47:
+
+- `plot_correlation()` gains `triangle`. With `triangle = TRUE` it keeps
+  the pairs whose row comes after its column in the plotted order, after
+  any clustering has fixed that order, and the fill keeps its limits of
+  -1 to 1 so colours stay comparable. A review of the change found that
+  a single plotted signature left nothing to draw and broke
+  `facet_grid`, so it now stops with a message; and that a modality with
+  one signature loses its whole column of blocks, which the
+  documentation now says. Tested in `test-plot-multimodal.R`.
+- The article's setup chunk sets `fig.retina = 2` (#335), its `epsilon`
+  plot orders the modality panels as the model does rather than
+  alphabetically, and both correlation heatmaps pass `triangle = TRUE`.
+- Knitted again. Only the figures, the `width` attribute knitr adds for
+  `fig.retina`, the three edited chunks and the version stamp change; no
+  number, table or sentence of the article moves, since the fit is the
+  same one.
+- The MOTIVE article keeps its current figures. Its own re-knit downloads
+  the data and fits the model again, and #335 already tracks it for both
+  articles; its correlation heatmaps show the full matrix until then.
