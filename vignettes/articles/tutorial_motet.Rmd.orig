@@ -783,19 +783,20 @@ correlations are left out for the reason given above:
 supported
 ```
 
-Each of the three processes that no single COSMIC signature identifies is
-correlated with a process that is identified. The C>A process
-`r remainder` is correlated with the smoking process `r smoking` at
-`r pair_correlation(remainder, smoking)`, which supports reading it as a
-part of the same damage, and the flat process `r flat` is correlated with
-the mismatch repair process `r mmr` at `r pair_correlation(flat, mmr)`,
-which supports reading part of it as mismatch repair. The strongest
-correlation in the table is between the APOBEC process `r apobec` and
-`r smoking`, at `r pair_correlation(apobec, smoking)`. APOBEC activity is
-common in lung tumors, and both processes are higher in the samples with
-the most mutations, which the offset reduces but does not remove. A pair
-whose credible interval includes zero is absent from the table and is not
-evidence of a relationship.
+The strongest correlation in the table is between the APOBEC process
+`r apobec` and the smoking process `r smoking`, at
+`r pair_correlation(apobec, smoking)`. APOBEC activity is common in lung
+tumors, and both processes are higher in the samples with the most
+mutations, which the offset reduces but does not remove. The C>A process
+`r remainder`, which the catalogue does not identify, is correlated with
+`r smoking` at `r pair_correlation(remainder, smoking)`, which supports
+reading it as a part of the same smoking-related damage. The flat process
+`r flat` is correlated with the mismatch repair process `r mmr` at
+`r pair_correlation(flat, mmr)`; flat mutations accumulate in every
+tumor, and the samples here with the most mismatch repair activity also
+carry the most of this background. A pair whose credible interval
+includes zero is absent from the table and is not evidence of a
+relationship.
 
 # Choosing between MOTET and MOTIVE
 
