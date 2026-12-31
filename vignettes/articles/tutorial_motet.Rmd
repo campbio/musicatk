@@ -11,7 +11,7 @@ The samples it uses come from inst/script/tcga_lung_100.R. -->
 
 
 
-*Computed with musicatk 2.7.46 on 2026-12-31.
+*Computed with musicatk 2.7.47 on 2026-12-31.
 The code below downloads approximately 120 MB of data from the Genomic
 Data Commons and fits a Bayesian model. Fitting the model takes
 approximately an hour when the chains are run one after another, and
@@ -217,7 +217,7 @@ any of the results are interpreted:
 plot_diagnostics(musica, model, type = "chains")
 ```
 
-<img src="tutorial_motet-figures/diagnostics_chains-1.png" alt="Summary of each MOTET chain" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/diagnostics_chains-1.png" alt="Summary of each MOTET chain" width="672" style="display: block; margin: auto;" />
 
 The chain that was retained is indicated in the legend. The top two
 panels show how well each chain fit the data, and the bottom two panels
@@ -248,7 +248,7 @@ posterior rises steeply, can be added by setting `warmup = TRUE`:
 plot_diagnostics(musica, model, type = "trace")
 ```
 
-<img src="tutorial_motet-figures/diagnostics_trace-1.png" alt="Log posterior trace of each chain" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/diagnostics_trace-1.png" alt="Log posterior trace of each chain" width="672" style="display: block; margin: auto;" />
 
 Diagnostics for the individual parameters can be displayed by setting
 `type = "parameters"`. Two quantities are shown for each parameter:
@@ -277,7 +277,7 @@ an entire group of parameters with low values would indicate a problem:
 plot_diagnostics(musica, model, type = "parameters")
 ```
 
-<img src="tutorial_motet-figures/diagnostics_parameters-1.png" alt="R-hat and effective sample size by parameter group" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/diagnostics_parameters-1.png" alt="R-hat and effective sample size by parameter group" width="672" style="display: block; margin: auto;" />
 
 # Pruning
 
@@ -382,21 +382,21 @@ modality are shown:
 plot_signatures(musica, model, modality = "SBS96")
 ```
 
-<img src="tutorial_motet-figures/signatures_sbs-1.png" alt="The SBS96 signature of each process" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/signatures_sbs-1.png" alt="The SBS96 signature of each process" width="672" style="display: block; margin: auto;" />
 
 
 ``` r
 plot_signatures(musica, model, modality = "DBS78")
 ```
 
-<img src="tutorial_motet-figures/signatures_dbs-1.png" alt="The DBS78 signature of each process" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/signatures_dbs-1.png" alt="The DBS78 signature of each process" width="672" style="display: block; margin: auto;" />
 
 
 ``` r
 plot_signatures(musica, model, modality = "IND83")
 ```
 
-<img src="tutorial_motet-figures/signatures_ind-1.png" alt="The IND83 signature of each process" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/signatures_ind-1.png" alt="The IND83 signature of each process" width="672" style="display: block; margin: auto;" />
 
 The `compare_cosmic_v3` function can be used to determine which known
 signatures these correspond to. Each signature is plotted beside every
@@ -419,7 +419,7 @@ sbs_matches <- compare_cosmic_v3(musica, model, "exome",
 )
 ```
 
-<img src="tutorial_motet-figures/cosmic_sbs-1.png" alt="The SBS96 signatures beside their COSMIC matches" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/cosmic_sbs-1.png" alt="The SBS96 signatures beside their COSMIC matches" width="672" style="display: block; margin: auto;" />
 
 COSMIC publishes exome-normalized signatures for single base
 substitutions only, so the double base substitutions and the indels are
@@ -433,7 +433,7 @@ dbs_matches <- compare_cosmic_v3(musica, model, "genome",
 )
 ```
 
-<img src="tutorial_motet-figures/cosmic_dbs-1.png" alt="The DBS78 signatures beside their COSMIC matches" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/cosmic_dbs-1.png" alt="The DBS78 signatures beside their COSMIC matches" width="672" style="display: block; margin: auto;" />
 
 
 ``` r
@@ -443,7 +443,7 @@ ind_matches <- compare_cosmic_v3(musica, model, "genome",
 )
 ```
 
-<img src="tutorial_motet-figures/cosmic_ind-1.png" alt="The IND83 signatures beside their COSMIC matches" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/cosmic_ind-1.png" alt="The IND83 signatures beside their COSMIC matches" width="672" style="display: block; margin: auto;" />
 
 A process is named `MP` followed by a number, and the same name is used
 in every modality, so the SBS96, DBS78 and IND83 signatures that carry
@@ -589,11 +589,13 @@ now it can be drawn directly with *[ggplot2](https://CRAN.R-project.org/package=
 library(ggplot2)
 
 # Convert the proportions and their credible intervals into one row per
-# process and modality
+# process and modality. Modality is a factor so that the panels follow the
+# order of the modalities in the model instead of the alphabet.
 interval <- credible_intervals(joint)$epsilon
 split <- data.frame(
   Process = rownames(epsilon)[row(epsilon)],
-  Modality = colnames(epsilon)[col(epsilon)],
+  Modality = factor(colnames(epsilon)[col(epsilon)],
+                    levels = colnames(epsilon)),
   Proportion = as.vector(epsilon),
   Lower = as.vector(interval$lower),
   Upper = as.vector(interval$upper)
@@ -606,7 +608,7 @@ ggplot(split, aes(x = Process, y = Proportion)) +
   theme_bw()
 ```
 
-<img src="tutorial_motet-figures/epsilon_plot-1.png" alt="The proportion of each process in each modality, one panel per modality" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/epsilon_plot-1.png" alt="The proportion of each process in each modality, one panel per modality" width="672" style="display: block; margin: auto;" />
 
 Note that each panel has its own scale. The mismatch repair process
 MP5 devotes 0.17 of its mutations to indels,
@@ -630,21 +632,21 @@ modality. They can be displayed for each modality with the
 plot_exposures(musica, model, modality = "SBS96")
 ```
 
-<img src="tutorial_motet-figures/exposures_sbs-1.png" alt="SBS96 exposures of each sample" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/exposures_sbs-1.png" alt="SBS96 exposures of each sample" width="672" style="display: block; margin: auto;" />
 
 
 ``` r
 plot_exposures(musica, model, modality = "DBS78")
 ```
 
-<img src="tutorial_motet-figures/exposures_dbs-1.png" alt="DBS78 exposures of each sample" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/exposures_dbs-1.png" alt="DBS78 exposures of each sample" width="672" style="display: block; margin: auto;" />
 
 
 ``` r
 plot_exposures(musica, model, modality = "IND83")
 ```
 
-<img src="tutorial_motet-figures/exposures_ind-1.png" alt="IND83 exposures of each sample" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/exposures_ind-1.png" alt="IND83 exposures of each sample" width="672" style="display: block; margin: auto;" />
 
 The average activity of each process across the samples is stored as
 `mu`, on the proportion scale because `offset = TRUE`, and is shown below
@@ -676,14 +678,16 @@ The correlations between the log activities of every pair of processes
 are estimated by the model and can be displayed with the
 `plot_correlation` function. Because a MOTET process spans the
 modalities, the result is a single matrix of processes instead of one
-block for each pair of modalities:
+block for each pair of modalities. The matrix is symmetric, and its
+diagonal is one by construction, so `triangle = TRUE` draws only the half
+below the diagonal:
 
 
 ``` r
-plot_correlation(musica, model)
+plot_correlation(musica, model, triangle = TRUE)
 ```
 
-<img src="tutorial_motet-figures/correlation-1.png" alt="Correlation between the activities of every pair of processes" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/correlation-1.png" alt="Correlation between the activities of every pair of processes" width="672" style="display: block; margin: auto;" />
 
 Red indicates that samples with a high activity of one process tend to
 have a high activity of the other, while blue indicates the opposite. The
@@ -694,10 +698,10 @@ correlations that are not supported can be shown in grey by setting
 
 
 ``` r
-plot_correlation(musica, model, credible_only = TRUE)
+plot_correlation(musica, model, credible_only = TRUE, triangle = TRUE)
 ```
 
-<img src="tutorial_motet-figures/correlation_credible-1.png" alt="Only the correlations whose credible interval excludes zero" style="display: block; margin: auto;" />
+<img src="tutorial_motet-figures/correlation_credible-1.png" alt="Only the correlations whose credible interval excludes zero" width="672" style="display: block; margin: auto;" />
 
 Note that these correlations must be interpreted in light of the offset.
 Because each sample's activities are modeled relative to its total number
@@ -791,7 +795,7 @@ sessionInfo()
 #> [1] stats     graphics  grDevices utils     datasets  methods   base     
 #> 
 #> other attached packages:
-#>  [1] ggplot2_4.0.3       TCGAbiolinks_2.40.0 musicatk_2.7.46    
+#>  [1] ggplot2_4.0.3       TCGAbiolinks_2.40.0 musicatk_2.7.47    
 #>  [4] NMF_0.28            Biobase_2.72.0      BiocGenerics_0.58.1
 #>  [7] generics_0.1.4      cluster_2.1.8.2     rngtools_1.5.2     
 #> [10] registry_0.5-1     
