@@ -1,3 +1,6 @@
+# musicatk 2.7.48 (2027-01-01)
+* The package website moves to `https://campbio.github.io/musicatk`, published from a `gh-pages` branch. It was copied to camplab.net by hand before, and that copy had not been refreshed since January 2025, so nothing added to the site since then had reached a reader. `camplab.net/musicatk` redirects to the new address. The vignette, the README and `DESCRIPTION` now give it; no code or result changes.
+
 # musicatk 2.7.47 (2026-12-31)
 * `plot_correlation()` gains `triangle`. With `triangle = TRUE` it draws only the half of the matrix below the diagonal: the other half repeats it, and the diagonal is 1 by construction, where it takes the strongest colour of the scale and pulls the eye away from the correlations that carry information. The fill keeps its limits of -1 to 1, so a colour means the same thing either way, and at least two signatures have to be plotted, since one leaves nothing below the diagonal. The default is unchanged.
 * The MOTET article on the package website has been knitted again. Its figures are rendered at twice the pixel density, so they are no longer soft on a high-resolution screen; the panels of its epsilon plot follow the order of the modalities in the model rather than the alphabet; and its two correlation heatmaps show the half below the diagonal. No result in it changes.

@@ -1054,3 +1054,14 @@ still in `tutorial_motive.Rmd.orig`. Prose only, so it needs no refit,
 but it does need a re-knit or a matching edit in both files.
 
 **Filed as #331** (2026-12-31).
+
+## The Shiny app's help links point at the old site layout (2027-01-01)
+
+`inst/shiny/ui.R:62` and `inst/shiny/ui_import.R:87` link to
+`https://camplab.net/musicatk/current/articles/tutorial_tcga_ui.html`.
+The site moved to `https://campbio.github.io/musicatk` (2.7.48), which
+has no `current/` level, so they depend on the Cloudflare rule that maps
+`/musicatk/current/*` onto the new site. They were left alone in that PR
+because the lint job lints each changed R file whole and fails on any
+lint, and these two carry 22 and 46 from the backlog: a URL edit would
+turn it red. Update them in a PR that cleans those files.

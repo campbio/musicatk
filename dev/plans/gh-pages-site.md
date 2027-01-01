@@ -102,11 +102,23 @@ stale. Nothing in stage 1 changes what the old server serves.
 4. Check `https://campbio.github.io/musicatk/`, in particular that the
    MOTET article and its figures are there.
 5. Only then the Cloudflare redirect, so it never points at an empty
-   site. A path-preserving 301 from `camplab.net/musicatk/*` to
-   `https://campbio.github.io/musicatk/$1` keeps the article links
-   people already have. `/musicatk/current/...`, the old layout, has no
-   counterpart on the new site and needs its own rule to the site root
-   unless those links are allowed to 404.
+   site. Two path-preserving 301s:
+
+   - `camplab.net/musicatk/current/(.*)` to
+     `https://campbio.github.io/musicatk/$1`, **first**, because the old
+     site kept the newest build under `current/` and links into it are
+     still in use: the Shiny app's two help links
+     (`inst/shiny/ui.R:62` and `inst/shiny/ui_import.R:87`) point there,
+     and so does nothing else now that the README is updated;
+   - `camplab.net/musicatk/(.*)` to
+     `https://campbio.github.io/musicatk/$1`, for everything else,
+     including the article links people already have.
+
+   The Shiny links are left as they are in stage 1 on purpose. The lint
+   job lints every changed R file as a whole and fails on any lint, and
+   those two files carry 22 and 46 lints from the backlog, so a
+   two-character URL edit would turn it red. They are safe behind the
+   `current/` rule, and belong in whatever PR cleans those files.
 6. If anything on the camplab.net origin still copies `docs/` into
    place, turn it off once the redirect is in. Otherwise a reader who
    reaches the origin directly keeps getting the January 2025 copy.
