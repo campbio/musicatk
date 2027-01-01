@@ -1,5 +1,5 @@
 ---
-title: "Joint analysis of mutational modalities with MOTIVE"
+title: "Multimodal signature analysis with MOTIVE"
 date: "Compiled `r format(Sys.time(), '%B %d, %Y')`"
 author: "Joshua Campbell"
 ---

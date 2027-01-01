@@ -1,5 +1,5 @@
 ---
-title: "Joint analysis of mutational modalities with MOTIVE"
+title: "Multimodal signature analysis with MOTIVE"
 date: "Compiled December 28, 2026"
 author: "Joshua Campbell"
 ---
