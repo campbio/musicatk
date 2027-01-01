@@ -2,12 +2,23 @@
 
 ## Why
 
-The site is published today by copying the committed `docs/` to the
-camplab.net origin, by hand. That stopped happening: on 2027-01-01
-`https://www.camplab.net/musicatk/` answered with
-`last-modified: Sun, 26 Jan 2025`, while `docs/` in the repository was
+camplab.net serves two different things under `/musicatk/`:
+
+- `/musicatk/` itself is a hand-built landing page, not pkgdown output,
+  with its own `css/` and `img/`. It has a button to the documentation
+  (`camplab.net/musicatk/current/index.html`) and the only link anywhere
+  to the hosted Shiny app, `https://musicatk.bu.edu/`; the repository
+  does not mention that address.
+- `/musicatk/current/` is the pkgdown site, published by copying the
+  committed `docs/` there by hand.
+
+The copying stopped: on 2027-01-01 `current/index.html` answered with
+`last-modified: Sat, 18 Jan 2025`, while `docs/` in the repository was
 last rebuilt on 2026-12-28 (8b46f26). Everything since January 2025,
-the MOTIVE and MOTET articles included, has never reached a reader.
+the MOTIVE and MOTET articles included, has never reached a reader. The
+vignette's links to those two articles (added in 2.7.46) point at
+`www.camplab.net/musicatk/articles/...`, a path that never existed, so
+they answer 404 today.
 
 Moving to a `gh-pages` branch makes publishing one command
 (`make site-deploy`) with no second copy to keep in step, and takes the
@@ -16,14 +27,18 @@ Moving to a `gh-pages` branch makes publishing one command
 ## The constraint that shapes this
 
 GitHub Pages serves a whole hostname; it cannot be mounted at a path of
-another site. `camplab.net/musicatk` can therefore never *be* the Pages
-site. The maintainer's decision (2027-01-01):
+another site. `camplab.net/musicatk/current` can therefore never *be*
+the Pages site. The maintainer's decisions (2027-01-01):
 
 - the site's own address is `https://campbio.github.io/musicatk`, the
   plain project-pages URL, and that becomes the package's canonical URL;
-- `camplab.net/musicatk` redirects there. camplab.net is behind
-  Cloudflare (104.21.12.225 / 172.67.196.130, `server: cloudflare`), so
-  the redirect is a Cloudflare rule, which the maintainer writes;
+- the old documentation paths on camplab.net redirect there. camplab.net
+  is behind Cloudflare (104.21.12.225 / 172.67.196.130,
+  `server: cloudflare`), so the redirect is a Cloudflare rule, which the
+  maintainer writes;
+- the landing page at `camplab.net/musicatk/` stays, because it is the
+  only way in to `musicatk.bu.edu`. Its documentation button is pointed
+  at the new address, and no redirect catches it;
 - deploys stay a deliberate local action. The site build needs the full
   Bioconductor stack and runs the `motive()` and `motet()` reference
   examples, which fit Stan models, so CI keeps out of it. This matches
@@ -46,9 +61,9 @@ once the rest is standing, so this plan is two PRs.
   `camplab.net/musicatk/current/index.html`, a layout the site no longer
   has; it becomes the new address.
 - `vignettes/musicatk.Rmd`: the three absolute links, the one in the
-  opening paragraph and the MOTIVE and MOTET ones added in 2.7.46. They
-  have to stay absolute, since on Bioconductor the vignette is not part
-  of the pkgdown site.
+  opening paragraph and the MOTIVE and MOTET ones added in 2.7.46, which
+  answer 404 today (see Why). They have to stay absolute, since on
+  Bioconductor the vignette is not part of the pkgdown site.
 - `AGENTS.md`: the **pkgdown** paragraph says the migration hasn't been
   done. It now says where the site is published from and that `docs/` is
   on its way out, and keeps the rules that matter: never hand-edit
@@ -74,13 +89,12 @@ stale. Nothing in stage 1 changes what the old server serves.
 
 1. Create the branch on `campbio`: an orphan with nothing in it but
    `.nojekyll`, so GitHub does not run Jekyll over the site and drop the
-   files whose names begin with an underscore.
+   files whose names begin with an underscore. **Done 2027-01-01**: the
+   branch holds only `.nojekyll`.
 
    ```
-   git worktree add --detach ../musicatk-ghpages
+   git worktree add --orphan -b gh-pages ../musicatk-ghpages
    cd ../musicatk-ghpages
-   git checkout --orphan gh-pages
-   git reset
    touch .nojekyll
    git add .nojekyll
    git commit -m "Initialise the gh-pages branch"
@@ -89,10 +103,17 @@ stale. Nothing in stage 1 changes what the old server serves.
    git worktree remove ../musicatk-ghpages
    ```
 
+   `worktree add --orphan` (git 2.42 or later) starts the worktree empty.
+   The older recipe, `checkout --orphan` then `git reset` in a detached
+   worktree, leaves every file of the package there untracked, so the
+   final `worktree remove` refuses without `--force`.
+
    `usethis::use_github_pages()` does the same thing and turns Pages on,
    but it defaults to the `origin` remote; this repository deploys to
    `campbio`, so the commands above are the safer route.
-2. Settings -> Pages -> source `gh-pages`, root.
+2. Settings -> Pages -> source `gh-pages`, root. **Done 2027-01-01**:
+   GitHub reports the site at `https://campbio.github.io/musicatk/`, with
+   no custom domain.
 3. Merge stage 1, then `make site-deploy`. No Makefile change is needed:
    the `NEED_GH_PAGES` guard only blocks the first deploy, and passes
    once the branch exists. `HIDE_AGENT_MDS` keeps `AGENTS.md` and
@@ -101,27 +122,43 @@ stale. Nothing in stage 1 changes what the old server serves.
    `docs/SECURITY.html` are there from earlier builds.
 4. Check `https://campbio.github.io/musicatk/`, in particular that the
    MOTET article and its figures are there.
-5. Only then the Cloudflare redirect, so it never points at an empty
-   site. Two path-preserving 301s:
+5. Only then the Cloudflare redirects, so they never point at an empty
+   site. Path-preserving 301s that keep the query string, each matching
+   **both** hostnames: old links use `www.camplab.net` (the old
+   `DESCRIPTION`, `_pkgdown.yml` and vignette) and `camplab.net` (the
+   Shiny app and the landing page's button). A wildcard host such as
+   `*camplab.net` covers both.
 
-   - `camplab.net/musicatk/current/(.*)` to
-     `https://campbio.github.io/musicatk/$1`, **first**, because the old
-     site kept the newest build under `current/` and links into it are
-     still in use: the Shiny app's two help links
-     (`inst/shiny/ui.R:62` and `inst/shiny/ui_import.R:87`) point there,
-     and so does nothing else now that the README is updated;
-   - `camplab.net/musicatk/(.*)` to
-     `https://campbio.github.io/musicatk/$1`, for everything else,
-     including the article links people already have.
+   - `/musicatk/current/*` to `https://campbio.github.io/musicatk/${n}`,
+     where `${n}` is the wildcard after `current/`. The old site kept
+     its build here and links into it are still in use: the Shiny app's
+     two help links (`inst/shiny/ui.R:62` and
+     `inst/shiny/ui_import.R:87`) and the landing page's button;
+   - `/musicatk/articles/*` to
+     `https://campbio.github.io/musicatk/articles/${n}`, so the MOTIVE and
+     MOTET links in the vignettes already built for 2.7.46 and 2.7.47
+     land on the articles instead of a 404.
+
+   No rule for `/musicatk/` itself or anything else under it: that is
+   the landing page and its `css/` and `img/`, which stay. A catch-all
+   `/musicatk/*` rule would send the landing page to the pkgdown home
+   and lose the only link to `musicatk.bu.edu`.
 
    The Shiny links are left as they are in stage 1 on purpose. The lint
    job lints every changed R file as a whole and fails on any lint, and
    those two files carry 22 and 46 lints from the backlog, so a
    two-character URL edit would turn it red. They are safe behind the
    `current/` rule, and belong in whatever PR cleans those files.
-6. If anything on the camplab.net origin still copies `docs/` into
-   place, turn it off once the redirect is in. Otherwise a reader who
-   reaches the origin directly keeps getting the January 2025 copy.
+6. On the camplab.net origin, point the landing page's documentation
+   button at `https://campbio.github.io/musicatk/`, so it no longer goes
+   through the redirect.
+7. If anything on the origin still copies `docs/` into `current/`, turn
+   it off once the redirect is in. Otherwise a reader who reaches the
+   origin directly keeps getting the January 2025 copy.
+8. Check the redirects from both hostnames, for example with
+   `curl -sI https://www.camplab.net/musicatk/current/articles/tutorial_tcga_ui.html`
+   and the same with `camplab.net`, and that `camplab.net/musicatk/`
+   still shows the landing page.
 
 ## Tests and checks
 
@@ -141,6 +178,9 @@ stale. Nothing in stage 1 changes what the old server serves.
   the maintainer leaves it, and nothing automated reads those URLs.
 - Bioconductor's landing page picks up the new `URL:` at the next
   release, not immediately.
+- The hosted app `musicatk.bu.edu` is reachable only through the
+  camplab.net landing page. If that page is ever retired, link the app
+  from the pkgdown site (the navbar or the README) first.
 - `gh-pages` must never reach the Bioconductor remote. Nothing pushes it
   there: `sync-stable.yaml` only acts on `RELEASE_*`, `main` and
   `master`, and `make site-deploy` pushes to `campbio`.
