@@ -1,0 +1,15 @@
+pandoc: '3.13'
+pkgdown: 2.2.1
+pkgdown_sha: ~
+articles:
+  articles/benchmarking_tutorial: benchmarking_tutorial.html
+  articles/installation: installation.html
+  musicatk: musicatk.html
+  articles/tutorial_motet: tutorial_motet.html
+  articles/tutorial_motive: tutorial_motive.html
+  articles/tutorial_tcga_cnsl: tutorial_tcga_cnsl.html
+  articles/tutorial_tcga_ui: tutorial_tcga_ui.html
+last_built: 2027-01-01T05:10Z
+urls:
+  reference: https://campbio.github.io/musicatk/reference
+  article: https://campbio.github.io/musicatk/articles
