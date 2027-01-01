@@ -76,11 +76,16 @@ indented with 2 spaces: `.lintr` sets `indentation_linter(indent = 2L)` to
 match the existing code (4 spaces would report about 3,850 indentation
 lints), and converting would be a separate restyling PR.
 
-**pkgdown.** `docs/` is committed pkgdown output; the migration to a
-`gh-pages` branch hasn't been done. Treat it as generated: never hand-edit
-it, and never run `pkgdown::clean_site()` or `pkgdown::deploy_to_branch()`.
-To preview one article or vignette, run `make article FILTER=<name>`; it
-renders into a temporary folder and leaves `docs/` alone.
+**pkgdown.** The site is `https://campbio.github.io/musicatk`, published
+from the `gh-pages` branch of the `campbio` remote by `make site-deploy`,
+which people run, not agents. `docs/` is the committed output of the
+older scheme, where the site was copied to camplab.net by hand; it is
+still in the repository and is removed in the second stage of
+`dev/plans/gh-pages-site.md`, so leave it alone. Treat it as generated:
+never hand-edit it, and never run `pkgdown::clean_site()` or
+`pkgdown::deploy_to_branch()`. To preview one article or vignette, run
+`make article FILTER=<name>`; it renders into a temporary folder and
+leaves `docs/` alone.
 
 **Known repo-hygiene issues**, tracked separately; don't fix them in
 unrelated PRs:

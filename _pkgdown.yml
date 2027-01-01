@@ -1,4 +1,4 @@
-url: https://www.camplab.net/musicatk
+url: https://campbio.github.io/musicatk
 
 template:
   bootstrap: 5
@@ -10,7 +10,7 @@ navbar:
   title: "musicatk"
   left:
     - icon: fa-home fa-lg
-      href: https://www.camplab.net/musicatk
+      href: index.html
       aria-label: Home
     - text: "Installation"
       href: articles/installation.html

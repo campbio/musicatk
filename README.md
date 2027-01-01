@@ -55,5 +55,5 @@ library(musicatk)
 
 # Tutorials
 
-Detailed usage tutorials are available on the [Camplab website](https://camplab.net/musicatk/current/index.html) under the 'Vignettes' drop-down.
+Detailed usage tutorials are available on the [musicatk website](https://campbio.github.io/musicatk/) under the 'Vignettes' drop-down.
 
