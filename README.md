@@ -38,8 +38,11 @@ built from your variants.
 table into a set of signatures, each a spectrum over the mutation motifs,
 and the exposure of every sample to each of them. It uses non-negative
 matrix factorization (NMF) or latent Dirichlet allocation (LDA).
-`compare_k_vals()` helps choose the number of signatures. See
-[Analysis in the R console](https://campbio.github.io/musicatk/articles/tutorial_tcga_cnsl.html).
+`compare_k_vals()` helps choose the number of signatures, and
+`benchmark()` compares the signatures found with a known ground truth.
+See
+[Analysis in the R console](https://campbio.github.io/musicatk/articles/tutorial_tcga_cnsl.html)
+and [Benchmarking signature predictions](https://campbio.github.io/musicatk/articles/benchmarking_tutorial.html).
 
 ## Predicting exposures to known signatures
 
@@ -50,8 +53,7 @@ much each contributes to every sample, with LDA or decompTumor2Sig. The
 signatures can be COSMIC's (v2 or v3) or ones discovered earlier, and
 `auto_predict_grid()` first narrows a large set down to the signatures
 that are active in the cohort, or in each group of samples. See
-[Analysis in the R console](https://campbio.github.io/musicatk/articles/tutorial_tcga_cnsl.html)
-and [Benchmarking signature predictions](https://campbio.github.io/musicatk/articles/benchmarking_tutorial.html).
+[Analysis in the R console](https://campbio.github.io/musicatk/articles/tutorial_tcga_cnsl.html).
 
 ## Analyzing several modalities together
 
