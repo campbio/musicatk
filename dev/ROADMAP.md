@@ -21,9 +21,10 @@ Tracked but deliberately out of scope for feature work:
   left from a pre-pkgdown-2.0 build. Needs a clean rebuild.
 - Migration of the pkgdown site off the main branch to `gh-pages`.
 - ~48 committed macOS `" 2"` duplicate files across `docs/` and `vignettes/`.
-- `vignettes/ui_screenshots` (4.7 MB) and `vignettes/figures` (496 KB) ship in
-  the package tarball although only pkgdown articles reference them. Relevant to
-  the Bioconductor 5 MB tarball guidance.
+- `vignettes/figures` (496 KB) ships in the package tarball although nothing
+  references it. Relevant to the Bioconductor 5 MB tarball guidance.
+  (`vignettes/ui_screenshots`, 4.7 MB, moved under `vignettes/articles/` in
+  2.7.49, out of the tarball.)
 - Thin test coverage — six testthat files for 28 source files.
 - Shiny app has no automated smoke test and no module structure.
 
