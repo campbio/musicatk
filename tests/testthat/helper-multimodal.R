@@ -179,3 +179,31 @@
     per_chain = per_chain, lp_trace = lp_trace, per_parameter = per_parameter
   ))
 }
+
+# MOTIVE-like with a chosen number of signatures in each modality, for the
+# edge cases of plot_correlation(triangle = TRUE): a model with a single
+# signature, and a modality with one. TOYA is left out when 'toya' is 0.
+.toy_motive_counts <- function(musica, sbs = 3, toya = 2,
+                               model_id = "motive_counts") {
+  utils::data("res", package = "musicatk", envir = environment())
+  withr::with_seed(3, {
+    samples <- sample_names(musica)
+    sbs_motifs <- rownames(signatures(res, "result", "SBS96", "res"))
+    sbs_names <- paste0("Signature", seq_len(sbs))
+    labels <- paste0("SBS96:", sbs_names)
+    signatures <- list(SBS96 = .toy_signatures(sbs_motifs, sbs_names))
+    exposures <- list(SBS96 = .toy_exposures(sbs_names, samples))
+    if (toya > 0) {
+      toya_names <- paste0("Signature", seq_len(toya))
+      labels <- c(labels, paste0("TOYA:", toya_names))
+      signatures$TOYA <- .toy_signatures(paste0("a", 1:5), toya_names)
+      exposures$TOYA <- .toy_exposures(toya_names, samples)
+    }
+    correlation <- diag(length(labels))
+    dimnames(correlation) <- list(labels, labels)
+    add_multimodal_result(musica, "result", model_id,
+      method = "motive", signatures = signatures, exposures = exposures,
+      other_parameters = S4Vectors::SimpleList(correlation = correlation)
+    )
+  })
+}

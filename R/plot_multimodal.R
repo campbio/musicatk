@@ -152,6 +152,18 @@ NULL
   )
 }
 
+# The pairs below the diagonal: those whose row comes after its column in
+# the plotted order 'ordered'. The correlation is symmetric and its diagonal
+# is 1, so this leaves each pair once and drops the cells that carry no
+# information. The discrete scales drop the levels this leaves unused, so the
+# empty first row and last column go with them.
+.lower_triangle <- function(data, ordered) {
+  position <- stats::setNames(seq_along(ordered), ordered)
+  keep <- position[as.character(data$row)] >
+    position[as.character(data$column)]
+  return(data[keep, , drop = FALSE])
+}
+
 #' @title Plot the correlation between the signatures of a multimodal model
 #' @description Draws the correlation matrix of a model fitted jointly on
 #' several modalities, such as one from \code{\link{motive}} or
@@ -176,6 +188,17 @@ NULL
 #' used for the fit, 95\% by default for \code{\link{motive}} and
 #' \code{\link{motet}} (set with \code{control = list(probs = )}). The plot
 #' doesn't recompute it. Without stored intervals no entries are marked.
+#'
+#' With \code{triangle = TRUE} only the half of the matrix below the diagonal
+#' is drawn. The other half repeats it, and the diagonal is 1 by
+#' construction, where it takes the strongest colour of the scale. The limits
+#' of the fill stay \code{c(-1, 1)} either way, so a colour means the same
+#' thing in both. In the layout with one block per pair of modalities, the
+#' blocks above the diagonal are empty but still drawn, which keeps the
+#' modality labels lined up with their rows and columns; a modality with a
+#' single signature is the exception, as it leaves a whole row or column of
+#' blocks empty and that row or column is dropped. At least two signatures
+#' have to be plotted, since one leaves nothing below the diagonal.
 #' @param musica A \code{\linkS4class{musica}} object containing a
 #' multimodal model.
 #' @param model_id The ID of the multimodal model.
@@ -194,6 +217,10 @@ NULL
 #' includes 0 are drawn grey instead of being coloured. Default
 #' \code{FALSE}, every correlation is coloured and the credible ones are
 #' marked with a dot.
+#' @param triangle If \code{TRUE}, only the correlations below the diagonal
+#' are drawn, so that each pair is shown once and the diagonal is left out.
+#' Needs at least two signatures to be plotted. Default \code{FALSE}, the
+#' whole matrix.
 #' @param text_size Size of the text. Default \code{10}.
 #' @return A ggplot object.
 #' @seealso \code{\link{motive}}, \code{\link{motet}},
@@ -213,10 +240,12 @@ NULL
 #' }
 plot_correlation <- function(musica, model_id, result_name = "result",
                              modality = NULL, cluster = FALSE,
-                             credible_only = FALSE, text_size = 10) {
+                             credible_only = FALSE, triangle = FALSE,
+                             text_size = 10) {
   joint <- get_multimodal(musica, result_name, model_id)
   .check_flag(cluster, "cluster")
   .check_flag(credible_only, "credible_only")
+  .check_flag(triangle, "triangle")
   .check_text_size(text_size)
   correlation <- other_parameters(joint)$correlation
   if (is.null(correlation)) {
@@ -246,7 +275,16 @@ plot_correlation <- function(musica, model_id, result_name = "result",
   if (cluster) {
     labels <- .cluster_within_modality(correlation, labels)
   }
+  if (triangle && length(unlist(labels, use.names = FALSE)) < 2) {
+    stop(
+      "'triangle = TRUE' needs at least two signatures to draw, and model '",
+      model_id, "' has one to plot."
+    )
+  }
   data <- .correlation_long(correlation, intervals, map, labels)
+  if (triangle) {
+    data <- .lower_triangle(data, unlist(labels, use.names = FALSE))
+  }
   caption <- NULL
   if (!is.null(intervals)) {
     level <- round(100 * diff(range(intervals$probs)))

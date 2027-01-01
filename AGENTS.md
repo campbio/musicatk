@@ -60,7 +60,7 @@ visualization. A Shiny GUI in `inst/shiny` exposes the same workflow.
   the source, knitted locally into a committed `<name>.Rmd` that already
   holds the results, with its figures in `<name>-figures/`. Edit the
   `.Rmd.orig`, never the `.Rmd`; each source's header gives the knit
-  command. `tutorial_motive` is one of these.
+  command. `tutorial_motive` and `tutorial_motet` are two of these.
 - `dev/agent-log.md`: findings awaiting triage into GitHub issues
 - `dev/motive-validation/`, `dev/motet-validation/`: scripts (and their
   recorded output) checking `motive.stan` and `motet.stan` against the

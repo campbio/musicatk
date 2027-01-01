@@ -11,6 +11,7 @@ plot_correlation(
   modality = NULL,
   cluster = FALSE,
   credible_only = FALSE,
+  triangle = FALSE,
   text_size = 10
 )
 }
@@ -38,6 +39,11 @@ groups of fewer than 3 keep their order. Default
 includes 0 are drawn grey instead of being coloured. Default
 \code{FALSE}, every correlation is coloured and the credible ones are
 marked with a dot.}
+
+\item{triangle}{If \code{TRUE}, only the correlations below the diagonal
+are drawn, so that each pair is shown once and the diagonal is left out.
+Needs at least two signatures to be plotted. Default \code{FALSE}, the
+whole matrix.}
 
 \item{text_size}{Size of the text. Default \code{10}.}
 }
@@ -70,6 +76,17 @@ model (\code{\link{credible_intervals}}) excludes 0. Its level is the one
 used for the fit, 95\% by default for \code{\link{motive}} and
 \code{\link{motet}} (set with \code{control = list(probs = )}). The plot
 doesn't recompute it. Without stored intervals no entries are marked.
+
+With \code{triangle = TRUE} only the half of the matrix below the diagonal
+is drawn. The other half repeats it, and the diagonal is 1 by
+construction, where it takes the strongest colour of the scale. The limits
+of the fill stay \code{c(-1, 1)} either way, so a colour means the same
+thing in both. In the layout with one block per pair of modalities, the
+blocks above the diagonal are empty but still drawn, which keeps the
+modality labels lined up with their rows and columns; a modality with a
+single signature is the exception, as it leaves a whole row or column of
+blocks empty and that row or column is dropped. At least two signatures
+have to be plotted, since one leaves nothing below the diagonal.
 }
 \examples{
 \donttest{
