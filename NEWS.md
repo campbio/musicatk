@@ -1,3 +1,8 @@
+# musicatk 2.7.49 (2027-01-01)
+* The screenshots of the "Analysis with the user interface" article on the package website appear again. The article gave their location from the package root, so pkgdown did not copy them to the site; they now sit next to the article, in `vignettes/articles/ui_screenshots/`, which also takes their 4.7 MB out of the package tarball. One screenshot whose tag was garbled is fixed as well.
+* The MOTIVE and MOTET articles are retitled "Multimodal signature analysis with MOTIVE" and "Mutational Processes (MPs) with MOTET".
+* The README, which is also the website's home page, gains a Models section: discovering signatures, predicting exposures to known signatures, and analyzing several modalities with MOTIVE and MOTET, each with a small illustration and a link to its tutorial. No code or result changes.
+
 # musicatk 2.7.48 (2027-01-01)
 * The package website moves to `https://campbio.github.io/musicatk`, published from a `gh-pages` branch. It was copied to camplab.net by hand before, and that copy had not been refreshed since January 2025, so nothing added to the site since then had reached a reader. The old documentation pages under `camplab.net/musicatk/current` redirect to it; the landing page at `camplab.net/musicatk`, with its link to the hosted app, stays. The vignette, the README and `DESCRIPTION` now give the new address; no code or result changes.
 

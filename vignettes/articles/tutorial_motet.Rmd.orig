@@ -1,5 +1,5 @@
 ---
-title: "Mutational processes shared by several modalities with MOTET"
+title: "Mutational Processes (MPs) with MOTET"
 date: "Compiled `r format(Sys.time(), '%B %d, %Y')`"
 author: "Joshua Campbell"
 ---

@@ -20,9 +20,9 @@ navbar:
         href: articles/tutorial_tcga_cnsl.html
       - text: "Analysis with the user interface"
         href: articles/tutorial_tcga_ui.html
-      - text: "Joint analysis with MOTIVE"
+      - text: "Multimodal signature analysis with MOTIVE"
         href: articles/tutorial_motive.html
-      - text: "Shared processes with MOTET"
+      - text: "Mutational Processes (MPs) with MOTET"
         href: articles/tutorial_motet.html
       - text: "Benchmarking signature predictions"
         href: articles/benchmarking_tutorial.html

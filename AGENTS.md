@@ -91,8 +91,8 @@ leaves `docs/` alone.
 unrelated PRs:
 - Duplicate pkgdown output under `docs/articles/articles/`.
 - 48 committed macOS `" 2"` duplicate files, all under `docs/articles/`.
-- `vignettes/ui_screenshots` (4.7 MB) and `vignettes/figures` (496 KB) ship
-  in the tarball though only `vignettes/articles/` references them.
+- `vignettes/figures` (496 KB) ships in the tarball though nothing
+  references it.
 
 ## Object model
 
